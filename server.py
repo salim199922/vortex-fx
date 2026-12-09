@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """
 Vortex FX Pro Cloud Server (Real Market OHLC + User-Controlled 24/7 Bot)
+========================================================================
+Zero external dependencies (Python 3.8+ standard library).
+- Fetches real live OHLC candles and market prices from Yahoo Finance.
+- Bot starts OFF by default and only trades user-selected symbols, lot size,
+  stop-loss, take-profit, and max daily loss limit.
+- Streams real-time updates via Server-Sent Events (/api/stream).
 """
 
 from __future__ import annotations
@@ -28,8 +34,8 @@ TIMEFRAMES = ["1M", "5M", "15M", "1H", "4H", "1D"]
 ASSETS_CONFIG: Dict[str, Dict[str, Any]] = {
     "XAU/USD": {
         "name": "الذهب / الدولار",
-        "yahoo": "GC=F",
-        "yahoo_alt": "XAUUSD=X",
+        "yahoo": "XAUUSD=X",
+        "yahoo_alt": "GC=F",
         "fallback_price": 3774.28,
         "volatility": 1.40,
         "pip_size": 0.10,
@@ -147,6 +153,50 @@ def compute_rsi(prices: List[float], period: int = 14) -> float:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
+def compute_sma(prices: List[float], period: int) -> float:
+    if not prices:
+        return 0.0
+    sub = prices[-period:]
+    return sum(sub) / len(sub)
+
+
+def compute_macd(prices: List[float], fast: int = 12, slow: int = 26, signal: int = 9) -> Tuple[float, float, float, float]:
+    if len(prices) < slow + signal:
+        return 0.0, 0.0, 0.0, 0.0
+    macd_series: List[float] = []
+    for i in range(slow, len(prices) + 1):
+        sub = prices[:i]
+        macd_series.append(compute_ema(sub, fast) - compute_ema(sub, slow))
+    if len(macd_series) < 2:
+        return 0.0, 0.0, 0.0, 0.0
+    sig_curr = compute_ema(macd_series, signal)
+    sig_prev = compute_ema(macd_series[:-1], signal)
+    return macd_series[-1], sig_curr, macd_series[-2], sig_prev
+
+
+def compute_bollinger(prices: List[float], period: int = 20, mult: float = 2.0) -> Tuple[float, float, float]:
+    if len(prices) < period:
+        p_last = prices[-1] if prices else 0.0
+        return p_last, p_last, p_last
+    sub = prices[-period:]
+    mid = sum(sub) / period
+    var = sum((x - mid) ** 2 for x in sub) / period
+    std = var ** 0.5
+    return mid + mult * std, mid, mid - mult * std
+
+
+def compute_stochastic(candles: List[Dict[str, Any]], period: int = 14) -> Tuple[float, float]:
+    if len(candles) < period + 1:
+        return 50.0, 50.0
+    def _k(slice_c: List[Dict[str, Any]]) -> float:
+        hi = max(c["h"] for c in slice_c)
+        lo = min(c["l"] for c in slice_c)
+        if hi == lo:
+            return 50.0
+        return ((slice_c[-1]["c"] - lo) / (hi - lo)) * 100.0
+    return _k(candles[-period:]), _k(candles[-period - 1 : -1])
+
+
 def calc_pivot_levels(candles: List[Dict[str, Any]], decimals: int) -> Dict[str, float]:
     if not candles:
         return {"r2": 0.0, "r1": 0.0, "pivot": 0.0, "s1": 0.0, "s2": 0.0}
@@ -231,7 +281,7 @@ def fetch_yahoo_candles(ticker: str, interval: str, range_str: str, decimals: in
                 )
             raw = grouped
 
-        candles = raw[-60:]
+        candles = raw[-120:]
         live_price = round(float(meta.get("regularMarketPrice") or candles[-1]["c"]), decimals)
         prev_close = round(float(meta.get("chartPreviousClose") or candles[0]["o"]), decimals)
         candles[-1]["c"] = live_price
@@ -240,6 +290,32 @@ def fetch_yahoo_candles(ticker: str, interval: str, range_str: str, decimals: in
         return candles, live_price, prev_close
     except Exception:
         return None
+
+
+def fetch_spot_gold_price(decimals: int = 2) -> Optional[float]:
+    for url, kind in [
+        ("https://api.gold-api.com/price/XAU", "goldapi"),
+        ("https://data-asg.goldprice.org/dbXRates/USD", "goldprice"),
+        ("https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=1m&range=1d", "yahoo"),
+    ]:
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (compatible; VortexFX/2.0)", "Accept": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=3.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            if kind == "goldapi":
+                p_val = data.get("price")
+            elif kind == "goldprice":
+                p_val = data["items"][0].get("xauPrice")
+            else:
+                p_val = data["chart"]["result"][0]["meta"].get("regularMarketPrice")
+            if p_val and float(p_val) > 500:
+                return round(float(p_val), decimals)
+        except Exception:
+            continue
+    return None
 
 
 def make_synthetic_candles(base: float, vol: float, decimals: int, count: int = 60) -> List[Dict[str, Any]]:
@@ -267,6 +343,114 @@ def make_synthetic_candles(base: float, vol: float, decimals: int, count: int = 
     return candles
 
 
+def evaluate_strategy_signal(
+    strat: Dict[str, Any],
+    candles: List[Dict[str, Any]],
+    levels: Dict[str, float],
+) -> Tuple[Optional[str], str]:
+    closes = [c["c"] for c in candles]
+    stype = strat.get("type", "ema_trend")
+    p1 = max(2, int(strat.get("fast_ema", 9)))
+    p2 = max(p1 + 1, int(strat.get("slow_ema", 21)))
+    trend_p = max(10, int(strat.get("trend_ema", 50)))
+    rsi_p = max(3, int(strat.get("rsi_period", 14)))
+    buy_lvl = float(strat.get("rsi_buy", 68.0))
+    sell_lvl = float(strat.get("rsi_sell", 32.0))
+    sname = strat.get("name", stype)
+
+    if len(closes) < 25:
+        return None, ""
+
+    price = closes[-1]
+    prev_price = closes[-2]
+    rsi = compute_rsi(closes, rsi_p)
+
+    if stype == "ema_trend":
+        f_prev = compute_ema(closes[:-1], p1)
+        s_prev = compute_ema(closes[:-1], p2)
+        f_curr = compute_ema(closes, p1)
+        s_curr = compute_ema(closes, p2)
+        ema_trend = compute_ema(closes, min(trend_p, len(closes) - 1))
+        if f_prev <= s_prev and f_curr > s_curr and price >= ema_trend and rsi < buy_lvl:
+            return "BUY", f"[{sname}] تقاطع صاعد EMA{p1}>EMA{p2} فوق EMA{trend_p} (RSI {rsi:.1f})"
+        if f_prev >= s_prev and f_curr < s_curr and price <= ema_trend and rsi > sell_lvl:
+            return "SELL", f"[{sname}] تقاطع هابط EMA{p1}<EMA{p2} تحت EMA{trend_p} (RSI {rsi:.1f})"
+
+    elif stype == "bb_rsi":
+        bb_period = max(10, p1)
+        bb_mult = max(1.0, min(4.0, float(strat.get("slow_ema", 2))))
+        up, mid, lo = compute_bollinger(closes, bb_period, bb_mult)
+        if prev_price <= lo and price > lo and rsi <= buy_lvl:
+            return "BUY", f"[{sname}] ارتداد من الحد السفلي لبولينجر + RSI {rsi:.1f}"
+        if prev_price >= up and price < up and rsi >= sell_lvl:
+            return "SELL", f"[{sname}] ارتداد من الحد العلوي لبولينجر + RSI {rsi:.1f}"
+
+    elif stype == "macd_trend":
+        sig_p = max(3, rsi_p)
+        m_curr, sg_curr, m_prev, sg_prev = compute_macd(closes, p1, p2, sig_p)
+        ema_trend = compute_ema(closes, min(trend_p, len(closes) - 1))
+        if m_prev <= sg_prev and m_curr > sg_curr and price >= ema_trend:
+            return "BUY", f"[{sname}] تقاطع MACD صاعد فوق خط الإشارة والاتجاه EMA{trend_p}"
+        if m_prev >= sg_prev and m_curr < sg_curr and price <= ema_trend:
+            return "SELL", f"[{sname}] تقاطع MACD هابط تحت خط الإشارة والاتجاه EMA{trend_p}"
+
+    elif stype == "sr_breakout":
+        r1 = float(levels.get("r1") or 0)
+        s1 = float(levels.get("s1") or 0)
+        f_curr = compute_ema(closes, p1)
+        s_curr = compute_ema(closes, p2)
+        if r1 and prev_price <= r1 and price > r1 and f_curr >= s_curr:
+            return "BUY", f"[{sname}] اختراق مقاومة R1 ({r1}) بزخم صاعد"
+        if s1 and prev_price >= s1 and price < s1 and f_curr <= s_curr:
+            return "SELL", f"[{sname}] كسر دعم S1 ({s1}) بزخم هابط"
+
+    elif stype == "ema_cross":
+        f_prev = compute_ema(closes[:-1], p1)
+        s_prev = compute_ema(closes[:-1], p2)
+        f_curr = compute_ema(closes, p1)
+        s_curr = compute_ema(closes, p2)
+        if f_prev <= s_prev and f_curr > s_curr:
+            return "BUY", f"[{sname}] تقاطع صاعد EMA{p1} > EMA{p2}"
+        if f_prev >= s_prev and f_curr < s_curr:
+            return "SELL", f"[{sname}] تقاطع هابط EMA{p1} < EMA{p2}"
+
+    elif stype == "sma_cross":
+        f_prev = compute_sma(closes[:-1], p1)
+        s_prev = compute_sma(closes[:-1], p2)
+        f_curr = compute_sma(closes, p1)
+        s_curr = compute_sma(closes, p2)
+        if f_prev <= s_prev and f_curr > s_curr:
+            return "BUY", f"[{sname}] تقاطع صاعد SMA{p1} > SMA{p2}"
+        if f_prev >= s_prev and f_curr < s_curr:
+            return "SELL", f"[{sname}] تقاطع هابط SMA{p1} < SMA{p2}"
+
+    elif stype == "rsi_reversal":
+        rsi_prev = compute_rsi(closes[:-1], rsi_p)
+        if rsi_prev <= buy_lvl and rsi > buy_lvl:
+            return "BUY", f"[{sname}] ارتداد RSI({rsi_p}) صاعد من {buy_lvl}"
+        if rsi_prev >= sell_lvl and rsi < sell_lvl:
+            return "SELL", f"[{sname}] ارتداد RSI({rsi_p}) هابط من {sell_lvl}"
+
+    elif stype == "stochastic":
+        k_curr, k_prev = compute_stochastic(candles, rsi_p)
+        if k_prev <= buy_lvl and k_curr > buy_lvl:
+            return "BUY", f"[{sname}] تقاطع Stochastic صاعد ({k_curr:.1f})"
+        if k_prev >= sell_lvl and k_curr < sell_lvl:
+            return "SELL", f"[{sname}] تقاطع Stochastic هابط ({k_curr:.1f})"
+
+    elif stype == "donchian":
+        lookback = max(5, min(60, p1))
+        if len(candles) > lookback + 1:
+            hi = max(c["h"] for c in candles[-lookback - 1 : -1])
+            lo = min(c["l"] for c in candles[-lookback - 1 : -1])
+            if price > hi:
+                return "BUY", f"[{sname}] اختراق أعلى قمة لـ {lookback} شمعة ({hi})"
+            if price < lo:
+                return "SELL", f"[{sname}] كسر أدنى قاع لـ {lookback} شمعة ({lo})"
+
+    return None, ""
+
+
 class CloudTradingEngine:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -284,7 +468,7 @@ class CloudTradingEngine:
         trends_by_pair: Dict[str, Dict[str, str]] = {}
 
         for sym, cfg in ASSETS_CONFIG.items():
-            c_list = make_synthetic_candles(cfg["fallback_price"], cfg["volatility"], cfg["decimals"], 60)
+            c_list = make_synthetic_candles(cfg["fallback_price"], cfg["volatility"], cfg["decimals"], 120)
             candles_by_pair[sym] = c_list
             open_prices[sym] = c_list[0]["o"]
             prices[sym] = c_list[-1]["c"]
@@ -311,6 +495,67 @@ class CloudTradingEngine:
                 "tp_pips": 50.0,
                 "max_daily_loss_usd": 150.0,
                 "target_preset": "system",
+            },
+            "active_strategy_id": "trend_ema_rsi",
+            "strategies": [
+                {
+                    "id": "trend_ema_rsi",
+                    "name": "1) الاتجاه + تقاطع EMA 9/21 + فلتر 50",
+                    "type": "ema_trend",
+                    "fast_ema": 9,
+                    "slow_ema": 21,
+                    "trend_ema": 50,
+                    "rsi_period": 14,
+                    "rsi_buy": 68.0,
+                    "rsi_sell": 32.0,
+                    "builtin": True,
+                },
+                {
+                    "id": "bb_rsi_reversion",
+                    "name": "2) ارتداد بولينجر باند + RSI",
+                    "type": "bb_rsi",
+                    "fast_ema": 20,
+                    "slow_ema": 2,
+                    "trend_ema": 50,
+                    "rsi_period": 14,
+                    "rsi_buy": 32.0,
+                    "rsi_sell": 68.0,
+                    "builtin": True,
+                },
+                {
+                    "id": "macd_trend",
+                    "name": "3) الماكد MACD (12/26/9) + فلتر الاتجاه",
+                    "type": "macd_trend",
+                    "fast_ema": 12,
+                    "slow_ema": 26,
+                    "trend_ema": 50,
+                    "rsi_period": 9,
+                    "rsi_buy": 68.0,
+                    "rsi_sell": 32.0,
+                    "builtin": True,
+                },
+                {
+                    "id": "sr_momentum_breakout",
+                    "name": "4) اختراق الدعم والمقاومة R1/S1",
+                    "type": "sr_breakout",
+                    "fast_ema": 9,
+                    "slow_ema": 21,
+                    "trend_ema": 50,
+                    "rsi_period": 14,
+                    "rsi_buy": 70.0,
+                    "rsi_sell": 30.0,
+                    "builtin": True,
+                },
+            ],
+            "mt5_config": {
+                "mode": "demo",
+                "login": "",
+                "server": "",
+                "bridge_url": "",
+                "metaapi_token": "",
+                "metaapi_account_id": "",
+                "enabled": False,
+                "last_sync_status": "يعمل على الحساب التجريبي الداخلي (Demo)",
             },
             "data_source": "fallback",
             "next_trade_id": 1,
@@ -350,9 +595,26 @@ class CloudTradingEngine:
     def _refresh_symbol_market_data(self, sym: str, tf: str) -> bool:
         cfg = ASSETS_CONFIG[sym]
         interval, range_str = TF_TO_YAHOO.get(tf, ("15m", "5d"))
-        res = fetch_yahoo_candles(cfg["yahoo"], interval, range_str, cfg["decimals"], resample_4h=(tf == "4H"))
-        if res is None and cfg["yahoo_alt"] != cfg["yahoo"]:
-            res = fetch_yahoo_candles(cfg["yahoo_alt"], interval, range_str, cfg["decimals"], resample_4h=(tf == "4H"))
+        dec = cfg["decimals"]
+        res = fetch_yahoo_candles(cfg["yahoo"], interval, range_str, dec, resample_4h=(tf == "4H"))
+
+        if sym == "XAU/USD":
+            fut_res = fetch_yahoo_candles("GC=F", interval, range_str, dec, resample_4h=(tf == "4H"))
+            if fut_res is not None:
+                f_candles, f_live, f_prev = fut_res
+                spot_p = fetch_spot_gold_price(dec)
+                if spot_p is not None and f_live:
+                    offset = round(spot_p - f_live, dec)
+                    for c in f_candles:
+                        c["o"] = round(c["o"] + offset, dec)
+                        c["h"] = round(c["h"] + offset, dec)
+                        c["l"] = round(c["l"] + offset, dec)
+                        c["c"] = round(c["c"] + offset, dec)
+                    f_live = spot_p
+                    f_prev = round(f_prev + offset, dec)
+                res = (f_candles, f_live, f_prev)
+        elif res is None and cfg["yahoo_alt"] != cfg["yahoo"]:
+            res = fetch_yahoo_candles(cfg["yahoo_alt"], interval, range_str, dec, resample_4h=(tf == "4H"))
 
         if res is not None:
             candles, live_price, prev_close = res
@@ -382,7 +644,7 @@ class CloudTradingEngine:
         now = time.time()
         any_live = False
         for sym in symbols_to_refresh:
-            min_gap = 3.0 if sym == active_pair else 10.0
+            min_gap = 2.0 if sym == active_pair else 8.0
             if now - self.last_fetch_ts.get(f"{sym}:{active_tf}", 0.0) >= min_gap:
                 self.last_fetch_ts[f"{sym}:{active_tf}"] = now
                 if self._refresh_symbol_market_data(sym, active_tf):
@@ -406,8 +668,8 @@ class CloudTradingEngine:
                     self.state["prices"][sym] = nxt
                     if tick_idx % 5 == 0:
                         candles.append({"t": int(now), "o": nxt, "h": nxt, "l": nxt, "c": nxt})
-                        if len(candles) > 60:
-                            self.state["candles"][sym] = candles[-60:]
+                        if len(candles) > 120:
+                            self.state["candles"][sym] = candles[-120:]
                     self.state["levels"][sym] = calc_pivot_levels(self.state["candles"][sym], cfg["decimals"])
 
             still_open: List[Dict[str, Any]] = []
@@ -478,28 +740,19 @@ class CloudTradingEngine:
                 sl_pips = float(bot_cfg.get("sl_pips", 25.0))
                 tp_pips = float(bot_cfg.get("tp_pips", 50.0))
 
+                active_strat_id = self.state.get("active_strategy_id", "trend_ema_rsi")
+                strategies = self.state.get("strategies") or []
+                active_strat = next((s for s in strategies if s["id"] == active_strat_id), strategies[0] if strategies else {"id": "trend_ema_rsi", "name": "تقاطع EMA 9/21", "type": "ema_trend"})
+
                 for sym in bot_cfg.get("allowed_symbols", []):
                     if sym not in ASSETS_CONFIG or sym in open_syms:
                         continue
                     cfg = ASSETS_CONFIG[sym]
                     closes = [c["c"] for c in self.state["candles"][sym]]
-                    if len(closes) < 25:
-                        continue
-                    ema9_prev = compute_ema(closes[:-1], 9)
-                    ema21_prev = compute_ema(closes[:-1], 21)
-                    ema9_curr = compute_ema(closes, 9)
-                    ema21_curr = compute_ema(closes, 21)
-                    rsi = compute_rsi(closes, 14)
-                    price = closes[-1]
+                    lvls = self.state.get("levels", {}).get(sym, {})
+                    price = closes[-1] if closes else self.state["prices"][sym]
 
-                    side: Optional[str] = None
-                    entry_reason = ""
-                    if ema9_prev <= ema21_prev and ema9_curr > ema21_curr and rsi < 68.0:
-                        side = "BUY"
-                        entry_reason = f"تقاطع صاعد EMA9>EMA21 + RSI {rsi:.1f}"
-                    elif ema9_prev >= ema21_prev and ema9_curr < ema21_curr and rsi > 32.0:
-                        side = "SELL"
-                        entry_reason = f"تقاطع هابط EMA9<EMA21 + RSI {rsi:.1f}"
+                    side, entry_reason = evaluate_strategy_signal(active_strat, self.state["candles"][sym], lvls)
 
                     if side:
                         sl_dist = sl_pips * cfg["pip_size"]
@@ -508,23 +761,24 @@ class CloudTradingEngine:
                         tp = round(price + tp_dist if side == "BUY" else price - tp_dist, cfg["decimals"])
                         tid = self.state["next_trade_id"]
                         self.state["next_trade_id"] += 1
-                        self.state["open_positions"].append(
-                            {
-                                "id": tid,
-                                "symbol": sym,
-                                "side": side,
-                                "lots": lots,
-                                "entry": price,
-                                "sl": sl,
-                                "tp": tp,
-                                "entry_tick": tick_idx,
-                                "entry_reason": entry_reason,
-                                "opened_at": now_iso,
-                                "timeframe": self.state["active_timeframe"],
-                                "mode": "آلي",
-                            }
-                        )
+                        new_pos = {
+                            "id": tid,
+                            "symbol": sym,
+                            "side": side,
+                            "lots": lots,
+                            "entry": price,
+                            "sl": sl,
+                            "tp": tp,
+                            "entry_tick": tick_idx,
+                            "entry_reason": entry_reason,
+                            "strategy_id": active_strat["id"],
+                            "opened_at": now_iso,
+                            "timeframe": self.state["active_timeframe"],
+                            "mode": "آلي",
+                        }
+                        self.state["open_positions"].append(new_pos)
                         open_syms.add(sym)
+                        self._dispatch_mt5_async("OPEN", new_pos)
 
             self._save()
             self._notify_clients()
@@ -654,6 +908,144 @@ class CloudTradingEngine:
                     return {"closed": closed}
             return {"error": "Trade not found"}
 
+    def _dispatch_mt5_async(self, event_type: str, trade: Dict[str, Any]) -> None:
+        mt5 = dict(self.state.get("mt5_config") or {})
+        if not mt5.get("enabled"):
+            return
+        mode = mt5.get("mode", "demo")
+        if mode == "demo":
+            return
+
+        def _worker() -> None:
+            try:
+                if mode == "webhook" and mt5.get("bridge_url", "").startswith("http"):
+                    payload = json.dumps({
+                        "event": event_type,
+                        "login": mt5.get("login", ""),
+                        "server": mt5.get("server", ""),
+                        "trade": trade,
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        mt5["bridge_url"],
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=5.0) as r:
+                        status_msg = f"تم إرسال {event_type} لجسر MT5 (HTTP {r.status})"
+                elif mode == "metaapi" and mt5.get("metaapi_token") and mt5.get("metaapi_account_id"):
+                    sym_mt5 = trade["symbol"].replace("/", "")
+                    action_type = "ORDER_TYPE_BUY" if trade["side"] == "BUY" else "ORDER_TYPE_SELL"
+                    url = f"https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/{mt5['metaapi_account_id']}/trade"
+                    payload = json.dumps({
+                        "actionType": action_type,
+                        "symbol": sym_mt5,
+                        "volume": trade["lots"],
+                        "stopLoss": trade["sl"],
+                        "takeProfit": trade["tp"],
+                        "comment": f"VortexFX #{trade['id']}",
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        url,
+                        data=payload,
+                        headers={"Content-Type": "application/json", "auth-token": mt5["metaapi_token"]},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=6.0) as r:
+                        status_msg = f"تم إرسال الأمر إلى MetaApi (HTTP {r.status})"
+                else:
+                    status_msg = "إعدادات جسر MT5 غير مكتملة"
+            except Exception as exc:
+                status_msg = f"تعذر الإرسال لـ MT5: {str(exc)[:60]}"
+            with self.update_cond:
+                self.state["mt5_config"]["last_sync_status"] = status_msg
+                self._save()
+                self._notify_clients()
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def select_strategy(self, strat_id: str) -> Dict[str, Any]:
+        with self.update_cond:
+            strategies = self.state.get("strategies") or []
+            if not any(s["id"] == strat_id for s in strategies):
+                return {"error": "الاستراتيجية غير موجودة"}
+            self.state["active_strategy_id"] = strat_id
+            self._save()
+            self._notify_clients()
+            return {"active_strategy_id": strat_id}
+
+    def add_strategy(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            name = str(data.get("name") or "").strip()
+            if not name:
+                return {"error": "اكتب اسم الاستراتيجية أولاً"}
+            stype = str(data.get("type") or "ema_cross")
+            if stype not in ("ema_cross", "sma_cross", "rsi_reversal", "bb_rsi", "macd_trend", "stochastic", "donchian", "sr_breakout", "ema_trend"):
+                stype = "ema_cross"
+            new_id = f"custom_{int(time.time() * 1000)}"
+            new_strat = {
+                "id": new_id,
+                "name": name[:50],
+                "type": stype,
+                "fast_ema": max(2, min(100, int(data.get("fast_ema", 9)))),
+                "slow_ema": max(1, min(200, int(data.get("slow_ema", 21)))),
+                "trend_ema": max(10, min(200, int(data.get("trend_ema", 50)))),
+                "rsi_period": max(3, min(50, int(data.get("rsi_period", 14)))),
+                "rsi_buy": max(5.0, min(95.0, float(data.get("rsi_buy", 68.0)))),
+                "rsi_sell": max(5.0, min(95.0, float(data.get("rsi_sell", 32.0)))),
+                "builtin": False,
+            }
+            self.state.setdefault("strategies", []).append(new_strat)
+            self.state["active_strategy_id"] = new_id
+            self._save()
+            self._notify_clients()
+            return {"strategy": new_strat, "active_strategy_id": new_id}
+
+    def delete_strategy(self, strat_id: str) -> Dict[str, Any]:
+        with self.update_cond:
+            strategies = self.state.get("strategies") or []
+            target = next((s for s in strategies if s["id"] == strat_id), None)
+            if not target or target.get("builtin"):
+                return {"error": "لا يمكن حذف الاستراتيجيات الأساسية"}
+            self.state["strategies"] = [s for s in strategies if s["id"] != strat_id]
+            if self.state.get("active_strategy_id") == strat_id:
+                self.state["active_strategy_id"] = "trend_ema_rsi"
+            self._save()
+            self._notify_clients()
+            return {"status": "deleted"}
+
+    def update_mt5_config(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            mt5 = self.state.setdefault("mt5_config", {})
+            mode = str(data.get("mode") or mt5.get("mode", "demo"))
+            if mode not in ("demo", "metaapi", "webhook"):
+                mode = "demo"
+            mt5["mode"] = mode
+            mt5["login"] = str(data.get("login") or "").strip()
+            mt5["server"] = str(data.get("server") or "").strip()
+            mt5["bridge_url"] = str(data.get("bridge_url") or "").strip()
+            if "metaapi_token" in data and data["metaapi_token"] != "":
+                mt5["metaapi_token"] = str(data["metaapi_token"]).strip()
+            mt5["metaapi_account_id"] = str(data.get("metaapi_account_id") or "").strip()
+            mt5["enabled"] = (mode != "demo")
+            if mode == "demo":
+                mt5["last_sync_status"] = "يعمل على الحساب التجريبي الداخلي (Demo)"
+            elif mode == "metaapi":
+                mt5["last_sync_status"] = (
+                    f"جاهز لإرسال الصفقات إلى MetaApi (الحساب: {mt5['login'] or mt5['metaapi_account_id']})"
+                    if (mt5.get("metaapi_token") and mt5.get("metaapi_account_id"))
+                    else "أدخل MetaApi Token و Account ID للتفعيل"
+                )
+            else:
+                mt5["last_sync_status"] = (
+                    f"جاهز لإرسال الإشارات إلى جسر MT5 ({mt5['bridge_url']})"
+                    if mt5.get("bridge_url")
+                    else "أدخل رابط جسر MT5 / Webhook للتفعيل"
+                )
+            self._save()
+            self._notify_clients()
+            return {"mt5_config": mt5}
+
     def reset_demo(self) -> Dict[str, Any]:
         with self.update_cond:
             self.state = self._build_fresh_state()
@@ -742,6 +1134,18 @@ class VortexRequestHandler(SimpleHTTPRequestHandler):
             return
         if parsed.path == "/api/select":
             self._send_json(ENGINE.select_pair_and_tf(data.get("symbol"), data.get("timeframe")))
+            return
+        if parsed.path == "/api/strategy/select":
+            self._send_json(ENGINE.select_strategy(str(data.get("id") or "")))
+            return
+        if parsed.path == "/api/strategy/add":
+            self._send_json(ENGINE.add_strategy(data))
+            return
+        if parsed.path == "/api/strategy/delete":
+            self._send_json(ENGINE.delete_strategy(str(data.get("id") or "")))
+            return
+        if parsed.path == "/api/mt5_config":
+            self._send_json(ENGINE.update_mt5_config(data))
             return
         if parsed.path == "/api/timeframe":
             self._send_json(ENGINE.select_pair_and_tf(None, data.get("timeframe")))
