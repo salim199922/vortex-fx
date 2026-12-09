@@ -5,55 +5,54 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#070d19" />
-  <title>فورتكس برو FX — منصة التداول السحابية 24/7</title>
+  <meta name="theme-color" content="#080b14" />
+  <title>فورتكس برو FX — منصة التداول الاحترافية</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
   <style>
     body {
       font-family: 'Cairo', sans-serif;
-      background-color: #070d19;
+      background-color: #080b14;
       color: #e2e8f0;
       -webkit-tap-highlight-color: transparent;
     }
     .mono { font-family: 'JetBrains Mono', monospace; direction: ltr; unicode-bidi: embed; }
-    .glass-card {
-      background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(10, 17, 32, 0.96));
-      border: 1px solid rgba(56, 189, 248, 0.14);
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.65);
+    .pro-card {
+      background: linear-gradient(160deg, rgba(17, 22, 38, 0.96), rgba(11, 15, 27, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.75);
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="min-h-screen pb-8">
+<body class="min-h-screen pb-10">
 
-  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#070d19]/90 border-b border-slate-800/80 px-3 py-2.5 sm:px-6">
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#080b14]/92 border-b border-slate-800/80 px-3 py-2.5 sm:px-6">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-cyan-600 flex items-center justify-center text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-sky-500 flex items-center justify-center text-white font-extrabold text-sm shadow-lg shadow-violet-500/20">
           FX
         </div>
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight">فورتكس برو FX</h1>
-            <span id="cloudStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            <h1 class="text-base sm:text-lg font-extrabold text-white">مركز القيادة • فورتكس FX</h1>
+            <span id="marketSourceBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span id="cloudStatusText">بث لحظي مباشر</span>
+              <span id="marketSourceText">بث حي</span>
             </span>
           </div>
-          <p class="text-[11px] text-slate-400">يعمل في الخلفية حتى عند إغلاق الهاتف</p>
+          <p id="lastUpdateText" class="text-[11px] text-slate-400">جاري الاتصال بالسوق...</p>
         </div>
       </div>
 
       <div class="flex items-center gap-2">
-        <button id="botToggleBtn" onclick="toggleBot()" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-          <span id="botToggleText">البوت الآلي: شغال</span>
+        <button id="headerBotBtn" onclick="toggleBot()" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700">
+          <span id="headerBotDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="headerBotText">البوت: متوقف</span>
         </button>
         <button onclick="resetDemo()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
-          إعادة ضبط
+          تصفير
         </button>
       </div>
     </div>
@@ -63,90 +62,184 @@
     <div id="pairTicker" class="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2 sm:px-6"></div>
   </div>
 
-  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-3.5 space-y-4">
 
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-      <div class="glass-card rounded-2xl p-3 sm:p-4">
-        <div class="text-[11px] text-slate-400">رصيد الديمو الحالي</div>
-        <div id="kpiBalance" class="mono text-lg sm:text-2xl font-bold text-white mt-0.5">$10,000.00</div>
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div class="pro-card rounded-2xl p-3">
+        <div class="text-[11px] text-slate-400">رصيد الديمو</div>
+        <div id="kpiBalance" class="mono text-lg sm:text-xl font-bold text-white mt-0.5">$10,000.00</div>
       </div>
-      <div class="glass-card rounded-2xl p-3 sm:p-4">
-        <div class="text-[11px] text-slate-400">صافي الربح / الخسارة</div>
-        <div id="kpiPnl" class="mono text-lg sm:text-2xl font-bold text-emerald-400 mt-0.5">+$0.00</div>
+      <div class="pro-card rounded-2xl p-3">
+        <div class="text-[11px] text-slate-400">الربح / الخسارة اليومية</div>
+        <div id="kpiDailyPnl" class="mono text-lg sm:text-xl font-bold text-emerald-400 mt-0.5">+$0.00</div>
       </div>
-      <div class="glass-card rounded-2xl p-3 sm:p-4">
+      <div class="pro-card rounded-2xl p-3">
         <div class="text-[11px] text-slate-400">الصفقات المفتوحة</div>
-        <div id="kpiOpenCount" class="mono text-lg sm:text-2xl font-bold text-sky-400 mt-0.5">0</div>
+        <div id="kpiOpenCount" class="mono text-lg sm:text-xl font-bold text-sky-400 mt-0.5">0</div>
       </div>
-      <div class="glass-card rounded-2xl p-3 sm:p-4">
-        <div class="text-[11px] text-slate-400">نسبة النجاح (Win Rate)</div>
-        <div id="kpiWinRate" class="mono text-lg sm:text-2xl font-bold text-amber-300 mt-0.5">0%</div>
+      <div class="pro-card rounded-2xl p-3">
+        <div class="text-[11px] text-slate-400">نسبة النجاح</div>
+        <div id="kpiWinRate" class="mono text-lg sm:text-xl font-bold text-amber-300 mt-0.5">0%</div>
       </div>
     </section>
 
-    <section class="glass-card rounded-2xl p-3 sm:p-5 space-y-3">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center justify-between sm:justify-start gap-3">
-          <div>
-            <div class="flex items-center gap-2">
-              <h2 id="activePairSymbol" class="mono text-xl sm:text-2xl font-extrabold text-white">XAU/USD</h2>
-              <span id="activePairName" class="text-xs px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">الذهب / الدولار</span>
-            </div>
-            <div class="flex items-center gap-3 mt-1">
-              <span id="activePairPrice" class="mono text-2xl sm:text-3xl font-extrabold text-sky-300">3774.28</span>
-              <span id="activePairChange" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300">+0.00%</span>
-            </div>
+    <section class="pro-card rounded-2xl p-3 sm:p-5 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 id="activePairSymbol" class="mono text-xl sm:text-2xl font-extrabold text-white">XAU/USD</h2>
+            <span id="activePairName" class="text-xs px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">الذهب / الدولار</span>
+            <span class="text-[11px] text-emerald-400 font-bold">● السوق</span>
+          </div>
+          <div class="flex items-center gap-3 mt-1">
+            <span id="activePairPrice" class="mono text-2xl sm:text-3xl font-extrabold text-white">3,774.28</span>
+            <span id="activePairChange" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300">+0.00%</span>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+        <div class="flex flex-wrap items-center gap-1 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
           <span class="text-[11px] text-slate-400 px-1.5">الفريم:</span>
           <div id="timeframeButtons" class="flex flex-wrap items-center gap-1"></div>
         </div>
       </div>
 
-      <div class="relative w-full h-[290px] sm:h-[380px] bg-slate-950/60 rounded-xl border border-slate-800/80 p-2">
-        <canvas id="priceChart"></canvas>
+      <div id="mtfTrendBar" class="flex flex-wrap items-center gap-2 text-xs bg-slate-900/75 border border-slate-800/80 rounded-xl px-3 py-2">
+        <span class="text-slate-400 font-semibold">الاتجاه الآن:</span>
+        <span id="trend15M">15 دقيقة —</span>
+        <span class="text-slate-600">•</span>
+        <span id="trend1H">ساعة —</span>
+        <span class="text-slate-600">•</span>
+        <span id="trend4H">4 ساعات —</span>
+        <span class="text-slate-600">•</span>
+        <span id="trend1D">يومي —</span>
       </div>
 
-      <div id="tradeReasonBanner" class="rounded-xl bg-slate-900/90 border border-sky-500/25 p-3 text-xs sm:text-sm">
+      <div class="relative w-full h-[300px] sm:h-[390px] bg-[#060911] rounded-xl border border-slate-800/80 overflow-hidden">
+        <canvas id="candleChart" class="w-full h-full block"></canvas>
+      </div>
+
+      <div class="rounded-xl bg-slate-900/90 border border-sky-500/25 p-3 text-xs sm:text-sm">
         <div class="font-bold text-sky-300 mb-1">تفسير الصفقات على الشارت (سبب الفتح والإغلاق):</div>
         <div id="tradeReasonContent" class="text-slate-300">
-          سيظهر هنا تلقائياً سبب فتح أي صفقة (مثل تقاطع EMA 9/21 ومؤشر RSI) وسبب إغلاقها (تحقيق الهدف TP أو وقف الخسارة SL أو التقاطع العكسي) بمجرد تنفيذها على هذا الزوج.
+          سيظهر هنا تلقائياً سبب فتح أي صفقة وسبب إغلاقها على هذا الزوج.
         </div>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-        <button onclick="openManualTrade('BUY')" class="py-2.5 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white transition shadow-lg shadow-emerald-600/20">
+      <div class="space-y-2 pt-1">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-slate-200">هدف الصفقة السريع:</span>
+          <span class="mono text-[11px] text-slate-400">اللوت الحالي: <strong id="quickLotLabel" class="text-sky-300">0.05</strong></span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="presetButtons">
+          <button onclick="applyPreset('scalp')" data-preset="scalp" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200">هدف سريع (25 نقطة)</button>
+          <button onclick="applyPreset('usd10')" data-preset="usd10" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200">هدف $10</button>
+          <button onclick="applyPreset('usd20')" data-preset="usd20" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200">هدف $20</button>
+          <button onclick="applyPreset('system')" data-preset="system" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-violet-500/60 bg-violet-600/25 text-violet-200">خطة النظام (1:2)</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button onclick="openManualTrade('BUY')" class="py-3 rounded-xl font-extrabold text-sm bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white transition shadow-lg shadow-emerald-600/20">
           شراء فوري (BUY)
         </button>
-        <button onclick="openManualTrade('SELL')" class="py-2.5 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white transition shadow-lg shadow-rose-600/20">
+        <button onclick="openManualTrade('SELL')" class="py-3 rounded-xl font-extrabold text-sm bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white transition shadow-lg shadow-rose-600/20">
           بيع فوري (SELL)
         </button>
-        <div class="col-span-2 flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs">
-          <span class="text-slate-400">مؤشر القوة النسبية RSI(14):</span>
-          <span id="rsiReadout" class="mono font-bold text-amber-300">50.0</span>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+
+      <div class="pro-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm sm:text-base font-extrabold text-white">خريطة المستويات اليومية (<span id="levelsPairTitle" class="mono text-sky-300">XAU/USD</span>)</h3>
+          <span class="text-[11px] text-slate-400">مؤشر RSI(14): <strong id="rsiReadout" class="mono text-amber-300">50.0</strong></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div class="rounded-xl bg-rose-500/10 border border-rose-500/25 p-2.5 flex items-center justify-between">
+            <span class="text-rose-300 font-bold">مقاومة 2 (R2)</span>
+            <span id="lvlR2" class="mono font-bold text-white">--</span>
+          </div>
+          <div class="rounded-xl bg-rose-500/10 border border-rose-500/25 p-2.5 flex items-center justify-between">
+            <span class="text-rose-300 font-bold">مقاومة 1 (R1)</span>
+            <span id="lvlR1" class="mono font-bold text-white">--</span>
+          </div>
+          <div class="col-span-2 rounded-xl bg-slate-800/70 border border-slate-700 p-2.5 flex items-center justify-between">
+            <span class="text-sky-300 font-bold">نقطة الارتكاز (Pivot)</span>
+            <span id="lvlPivot" class="mono font-bold text-white">--</span>
+          </div>
+          <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5 flex items-center justify-between">
+            <span class="text-emerald-300 font-bold">دعم 1 (S1)</span>
+            <span id="lvlS1" class="mono font-bold text-white">--</span>
+          </div>
+          <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5 flex items-center justify-between">
+            <span class="text-emerald-300 font-bold">دعم 2 (S2)</span>
+            <span id="lvlS2" class="mono font-bold text-white">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pro-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm sm:text-base font-extrabold text-white">إعدادات وتشغيل البوت الآلي (تحت تحكمك)</h3>
+          <span id="botStatusPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300">متوقف</span>
+        </div>
+
+        <div id="botStopBanner" class="hidden rounded-xl bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-xs text-rose-200"></div>
+
+        <div class="space-y-1.5">
+          <div class="text-xs text-slate-300 font-bold">1) اختر العملات التي يتداول عليها البوت فقط:</div>
+          <div id="botSymbolSelector" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">حجم اللوت</label>
+            <input id="cfgLot" type="number" step="0.01" min="0.01" max="20" value="0.05" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">وقف الخسارة (Pips)</label>
+            <input id="cfgSl" type="number" step="1" min="5" max="500" value="25" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">جني الربح (Pips)</label>
+            <input id="cfgTp" type="number" step="1" min="5" max="1000" value="50" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">إيقاف عند خسارة ($)</label>
+            <input id="cfgMaxLoss" type="number" step="10" min="10" max="50000" value="150" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="saveBotConfig()" class="py-2.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">
+            حفظ الإعدادات
+          </button>
+          <button id="mainBotControlBtn" onclick="toggleBot()" class="py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+            تشغيل البوت الآن
+          </button>
         </div>
       </div>
     </section>
 
     <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+      <div class="pro-card rounded-2xl p-3 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-bold text-white">الصفقات المفتوحة حالياً</h3>
-          <span class="text-[11px] text-slate-400">مراقبة 24/7 في الخلفية</span>
+          <h3 class="text-sm sm:text-base font-bold text-white">الصفقات المفتوحة</h3>
+          <span class="text-[11px] text-slate-400">اضغط على الصفقة لعرضها على الشارت</span>
         </div>
-        <div id="openPositionsList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+        <div id="openPositionsList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
       </div>
 
-      <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+      <div class="pro-card rounded-2xl p-3 sm:p-4 space-y-2.5">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-bold text-white">سجل الصفقات المغلقة (مع سبب الفتح والإغلاق)</h3>
-          <span class="text-[11px] text-slate-400">اضغط على أي صفقة لتوضيحها</span>
+          <h3 class="text-sm sm:text-base font-bold text-white">سجل الصفقات المغلقة</h3>
+          <span class="text-[11px] text-slate-400">مع سبب الفتح والإغلاق</span>
         </div>
-        <div id="closedPositionsList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+        <div id="closedPositionsList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
       </div>
     </section>
+
   </main>
 
   <script>
@@ -155,10 +248,11 @@
     let activePair = "XAU/USD";
     let activeTimeframe = "15M";
     let highlightedTradeId = null;
-    let chart = null;
+    let selectedSymbolsDraft = null;
+    let configDirty = false;
 
     function computeEMA(arr, period) {
-      if (!arr || arr.length === 0) return [];
+      if (!arr || !arr.length) return [];
       const k = 2 / (period + 1);
       const out = [arr[0]];
       for (let i = 1; i < arr.length; i++) {
@@ -178,199 +272,264 @@
       const avgG = gains / period;
       const avgL = losses / period;
       if (avgL === 0) return avgG > 0 ? 100 : 50;
-      const rs = avgG / avgL;
-      return 100 - (100 / (1 + rs));
+      return 100 - (100 / (1 + avgG / avgL));
     }
 
-    function getTimeframeSeries(rawHistory, tf) {
-      const stepMap = { "1M": 1, "5M": 1, "15M": 2, "1H": 3, "4H": 4, "1D": 5 };
-      const step = stepMap[tf] || 1;
-      const slice = rawHistory.slice(-Math.min(rawHistory.length, 45 * step));
-      const sampled = [];
-      for (let i = 0; i < slice.length; i += step) {
-        sampled.push(slice[i]);
-      }
-      if (sampled[sampled.length - 1] !== rawHistory[rawHistory.length - 1]) {
-        sampled.push(rawHistory[rawHistory.length - 1]);
-      }
-      return sampled;
+    function formatTrendBadge(label, trend) {
+      if (trend === "صاعد") return `<span class="text-emerald-400 font-bold">${label} صاعد ↑</span>`;
+      if (trend === "هابط") return `<span class="text-rose-400 font-bold">${label} هابط ↓</span>`;
+      return `<span class="text-amber-300 font-bold">${label} متذبذب ↔</span>`;
     }
 
-    function buildTimeLabels(count, tf) {
-      const minsMap = { "1M": 1, "5M": 5, "15M": 15, "1H": 60, "4H": 240, "1D": 1440 };
-      const mins = minsMap[tf] || 15;
-      const now = Date.now();
-      const labels = [];
-      for (let i = count - 1; i >= 0; i--) {
-        const d = new Date(now - i * mins * 60000);
-        if (tf === "1D") {
-          labels.push(`${d.getUTCMonth() + 1}/${d.getUTCDate()}`);
-        } else {
-          const hh = String(d.getUTCHours()).padStart(2, "0");
-          const mm = String(d.getUTCMinutes()).padStart(2, "0");
-          labels.push(`${hh}:${mm}`);
-        }
-      }
-      return labels;
-    }
+    function drawCandlestickChart() {
+      const canvas = document.getElementById("candleChart");
+      if (!canvas || !state) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
 
-    const tradeMarkersPlugin = {
-      id: "tradeMarkersPlugin",
-      afterDatasetsDraw(chartInstance) {
-        if (!state) return;
-        const { ctx, chartArea, scales } = chartInstance;
-        const xScale = scales.x;
-        const yScale = scales.y;
-        const dataLen = chartInstance.data.labels.length;
-        if (!dataLen) return;
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
 
-        const pairTrades = [
-          ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
-          ...state.closed_positions.filter(t => t.symbol === activePair).slice(0, 8).map(t => ({ ...t, isOpen: false }))
-        ];
+      const candles = (state.candles[activePair] || []).slice(-50);
+      if (!candles.length) return;
 
-        const currentTick = state.ticks || 1;
-        ctx.save();
+      const cfg = state.assets_config[activePair];
+      const decimals = cfg.decimals;
+      const closes = candles.map(c => c.c);
+      const ema9 = computeEMA(closes, 9);
+      const ema21 = computeEMA(closes, 21);
+      const lvls = (state.levels && state.levels[activePair]) || {};
+
+      const padTop = 18;
+      const padBottom = 26;
+      const padLeft = 10;
+      const padRight = 64;
+      const plotW = W - padLeft - padRight;
+      const plotH = H - padTop - padBottom;
+
+      let minP = Math.min(...candles.map(c => c.l), ...ema9, ...ema21);
+      let maxP = Math.max(...candles.map(c => c.h), ...ema9, ...ema21);
+      if (lvls.r1 && lvls.r1 < maxP * 1.02) maxP = Math.max(maxP, lvls.r1);
+      if (lvls.s1 && lvls.s1 > minP * 0.98) minP = Math.min(minP, lvls.s1);
+      const span = Math.max(1e-6, maxP - minP);
+      minP -= span * 0.08;
+      maxP += span * 0.08;
+
+      const yOf = (price) => padTop + ((maxP - price) / (maxP - minP)) * plotH;
+      const stepX = plotW / candles.length;
+      const xOf = (idx) => padLeft + (idx + 0.5) * stepX;
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      ctx.font = "10px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "#94a3b8";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      for (let g = 0; g <= 4; g++) {
+        const y = padTop + (plotH * g) / 4;
+        const pVal = maxP - ((maxP - minP) * g) / 4;
         ctx.beginPath();
-        ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
-        ctx.clip();
-
-        pairTrades.forEach((trade) => {
-          const ticksAgoEntry = Math.max(0, currentTick - (trade.entry_tick || currentTick));
-          const entryIdx = Math.max(1, Math.min(dataLen - 1, dataLen - 1 - ticksAgoEntry));
-          const ex = xScale.getPixelForValue(entryIdx);
-          const ey = yScale.getPixelForValue(trade.entry);
-
-          const isBuy = trade.side === "BUY";
-          const entryColor = isBuy ? "#10b981" : "#f43f5e";
-          const isHighlighted = highlightedTradeId === trade.id;
-
-          if (!trade.isOpen && trade.exit !== undefined) {
-            const ticksAgoExit = Math.max(0, currentTick - (trade.exit_tick || currentTick));
-            const exitIdx = Math.max(entryIdx, Math.min(dataLen - 1, dataLen - 1 - ticksAgoExit));
-            const xx = xScale.getPixelForValue(exitIdx);
-            const xy = yScale.getPixelForValue(trade.exit);
-
-            ctx.save();
-            ctx.setLineDash([4, 4]);
-            ctx.strokeStyle = trade.pnl >= 0 ? "rgba(16,185,129,0.7)" : "rgba(244,63,94,0.7)";
-            ctx.lineWidth = isHighlighted ? 2.5 : 1.5;
-            ctx.beginPath();
-            ctx.moveTo(ex, ey);
-            ctx.lineTo(xx, xy);
-            ctx.stroke();
-            ctx.restore();
-
-            const exitBg = trade.pnl >= 0 ? "#059669" : "#e11d48";
-            ctx.fillStyle = exitBg;
-            ctx.beginPath();
-            ctx.arc(xx, xy, isHighlighted ? 6.5 : 5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-
-            const exitTag = `#${trade.id} ${trade.close_code || "إغلاق"} (${trade.pnl >= 0 ? "+" : ""}$${trade.pnl})`;
-            ctx.font = "bold 10px Cairo, sans-serif";
-            const tw = ctx.measureText(exitTag).width + 10;
-            const bx = Math.min(chartArea.right - tw - 4, Math.max(chartArea.left + 4, xx - tw / 2));
-            const by = Math.max(chartArea.top + 4, xy - 22);
-            ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
-            ctx.strokeStyle = exitBg;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(bx, by, tw, 18, 5);
-            ctx.fill();
-            ctx.stroke();
-            ctx.fillStyle = "#f8fafc";
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(exitTag, bx + tw / 2, by + 9);
-          }
-
-          ctx.fillStyle = entryColor;
-          ctx.beginPath();
-          if (isBuy) {
-            ctx.moveTo(ex, ey - 7);
-            ctx.lineTo(ex - 6, ey + 5);
-            ctx.lineTo(ex + 6, ey + 5);
-          } else {
-            ctx.moveTo(ex, ey + 7);
-            ctx.lineTo(ex - 6, ey - 5);
-            ctx.lineTo(ex + 6, ey - 5);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = isHighlighted ? 2 : 1;
-          ctx.stroke();
-
-          const entryTag = `#${trade.id} ${isBuy ? "شراء" : "بيع"}`;
-          ctx.font = "bold 10px Cairo, sans-serif";
-          const ew = ctx.measureText(entryTag).width + 10;
-          const ebx = Math.min(chartArea.right - ew - 4, Math.max(chartArea.left + 4, ex - ew / 2));
-          const eby = isBuy ? Math.min(chartArea.bottom - 22, ey + 9) : Math.max(chartArea.top + 4, ey - 25);
-          ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
-          ctx.strokeStyle = entryColor;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.roundRect(ebx, eby, ew, 18, 5);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = "#f8fafc";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(entryTag, ebx + ew / 2, eby + 9);
-        });
-
-        ctx.restore();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(W - padRight, y);
+        ctx.stroke();
+        ctx.fillText(pVal.toFixed(decimals), W - padRight + 6, y);
       }
-    };
+
+      const drawLevelLine = (val, color, tag) => {
+        if (!val || val < minP || val > maxP) return;
+        const y = yOf(val);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(W - padRight, y);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.font = "bold 9px Cairo, sans-serif";
+        ctx.fillText(tag, padLeft + 4, y - 6);
+        ctx.restore();
+      };
+      drawLevelLine(lvls.r1, "rgba(244, 63, 94, 0.55)", "R1");
+      drawLevelLine(lvls.s1, "rgba(16, 185, 129, 0.55)", "S1");
+
+      const bodyW = Math.max(2.5, Math.min(10, stepX * 0.62));
+      candles.forEach((c, idx) => {
+        const x = xOf(idx);
+        const isUp = c.c >= c.o;
+        const color = isUp ? "#10b981" : "#f43f5e";
+        const yH = yOf(c.h);
+        const yL = yOf(c.l);
+        const yO = yOf(c.o);
+        const yC = yOf(c.c);
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, yH);
+        ctx.lineTo(x, yL);
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        const top = Math.min(yO, yC);
+        const bh = Math.max(1.5, Math.abs(yC - yO));
+        ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
+      });
+
+      const drawLine = (arr, color) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        arr.forEach((v, idx) => {
+          const x = xOf(idx);
+          const y = yOf(v);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+      drawLine(ema9, "#fbbf24");
+      drawLine(ema21, "#a78bfa");
+
+      const liveP = candles[candles.length - 1].c;
+      const liveY = yOf(liveP);
+      ctx.fillStyle = "#e11d48";
+      ctx.fillRect(W - padRight + 2, liveY - 9, padRight - 4, 18);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(liveP.toFixed(decimals), W - padRight / 2, liveY + 0.5);
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+      const labelStep = Math.max(1, Math.floor(candles.length / 5));
+      for (let i = 0; i < candles.length; i += labelStep) {
+        const d = new Date(candles[i].t * 1000);
+        const txt = activeTimeframe === "1D"
+          ? `${d.getUTCMonth() + 1}/${d.getUTCDate()}`
+          : `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+        ctx.fillText(txt, xOf(i), H - 10);
+      }
+
+      const pairTrades = [
+        ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
+        ...state.closed_positions.filter(t => t.symbol === activePair).slice(0, 6).map(t => ({ ...t, isOpen: false }))
+      ];
+      const curTick = state.ticks || 1;
+      pairTrades.forEach((tr) => {
+        const eAgo = Math.max(0, curTick - (tr.entry_tick || curTick));
+        const eIdx = Math.max(1, Math.min(candles.length - 1, candles.length - 1 - eAgo));
+        const ex = xOf(eIdx);
+        const ey = Math.max(padTop + 8, Math.min(H - padBottom - 8, yOf(tr.entry)));
+        const isBuy = tr.side === "BUY";
+        const col = isBuy ? "#10b981" : "#f43f5e";
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        if (isBuy) {
+          ctx.moveTo(ex, ey - 7); ctx.lineTo(ex - 6, ey + 5); ctx.lineTo(ex + 6, ey + 5);
+        } else {
+          ctx.moveTo(ex, ey + 7); ctx.lineTo(ex - 6, ey - 5); ctx.lineTo(ex + 6, ey - 5);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1;
+        const tag = `#${tr.id} ${isBuy ? "شراء" : "بيع"}`;
+        ctx.font = "bold 10px Cairo, sans-serif";
+        const tw = ctx.measureText(tag).width + 10;
+        const bx = Math.min(W - padRight - tw - 2, Math.max(padLeft + 2, ex - tw / 2));
+        const by = isBuy ? Math.min(H - padBottom - 20, ey + 8) : Math.max(padTop + 2, ey - 24);
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 17, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.fillText(tag, bx + tw / 2, by + 9);
+      });
+    }
 
     function renderAll() {
       if (!state) return;
       const cfg = state.assets_config[activePair];
-      const rawHist = state.history[activePair] || [cfg.price];
-      const series = getTimeframeSeries(rawHist, activeTimeframe);
-      const labels = buildTimeLabels(series.length, activeTimeframe);
-      const ema9 = computeEMA(series, 9);
-      const ema21 = computeEMA(series, 21);
-      const rsi = computeRSI(rawHist, 14);
+      const botCfg = state.bot_config || {};
+      if (!selectedSymbolsDraft) {
+        selectedSymbolsDraft = [...(botCfg.allowed_symbols || ["XAU/USD"])];
+      }
 
-      const btn = document.getElementById("botToggleBtn");
-      const txt = document.getElementById("botToggleText");
-      if (state.bot_enabled) {
-        btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
-        txt.textContent = "البوت الآلي: شغال";
+      const srcTxt = document.getElementById("marketSourceText");
+      const srcBadge = document.getElementById("marketSourceBadge");
+      if (state.data_source === "live") {
+        srcTxt.textContent = "سوق حي حقيقي";
+        srcBadge.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
       } else {
-        btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700";
-        txt.textContent = "البوت الآلي: متوقف";
+        srcTxt.textContent = "وضع احتياطي";
+        srcBadge.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30";
+      }
+      document.getElementById("lastUpdateText").textContent = `آخر تحديث: ${state.last_update_utc || "--"}`;
+
+      const hBtn = document.getElementById("headerBotBtn");
+      const hDot = document.getElementById("headerBotDot");
+      const hTxt = document.getElementById("headerBotText");
+      const mainBtn = document.getElementById("mainBotControlBtn");
+      const pill = document.getElementById("botStatusPill");
+      if (state.bot_enabled) {
+        hBtn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+        hDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-ping";
+        hTxt.textContent = "البوت: شغال";
+        mainBtn.className = "py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition";
+        mainBtn.textContent = "إيقاف البوت فوراً";
+        pill.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300";
+        pill.textContent = "شغال";
+      } else {
+        hBtn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700";
+        hDot.className = "w-2 h-2 rounded-full bg-slate-400";
+        hTxt.textContent = "البوت: متوقف";
+        mainBtn.className = "py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition";
+        mainBtn.textContent = "تشغيل البوت الآن";
+        pill.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300";
+        pill.textContent = "متوقف";
+      }
+
+      const stopBanner = document.getElementById("botStopBanner");
+      if (state.bot_stop_reason) {
+        stopBanner.textContent = state.bot_stop_reason;
+        stopBanner.classList.remove("hidden");
+      } else {
+        stopBanner.classList.add("hidden");
       }
 
       const bal = state.demo_balance || 10000;
-      const net = bal - (state.initial_balance || 10000);
+      const dPnl = state.daily_pnl || 0;
       document.getElementById("kpiBalance").textContent = `$${bal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      const pnlEl = document.getElementById("kpiPnl");
-      pnlEl.textContent = `${net >= 0 ? "+" : "-"}$${Math.abs(net).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      pnlEl.className = `mono text-lg sm:text-2xl font-bold mt-0.5 ${net >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+      const dEl = document.getElementById("kpiDailyPnl");
+      dEl.textContent = `${dPnl >= 0 ? "+" : "-"}$${Math.abs(dPnl).toFixed(2)}`;
+      dEl.className = `mono text-lg sm:text-xl font-bold mt-0.5 ${dPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`;
       document.getElementById("kpiOpenCount").textContent = String(state.open_positions.length);
-
       const closed = state.closed_positions || [];
       const wins = closed.filter(t => t.pnl > 0).length;
-      const winRate = closed.length ? Math.round((wins / closed.length) * 100) : 0;
-      document.getElementById("kpiWinRate").textContent = `${winRate}%`;
+      document.getElementById("kpiWinRate").textContent = `${closed.length ? Math.round((wins / closed.length) * 100) : 0}%`;
 
-      const tickerEl = document.getElementById("pairTicker");
-      tickerEl.innerHTML = Object.keys(state.assets_config).map((sym) => {
+      document.getElementById("pairTicker").innerHTML = Object.keys(state.assets_config).map((sym) => {
         const c = state.assets_config[sym];
         const p = state.prices[sym];
         const o = state.open_prices[sym] || p;
         const pct = ((p - o) / o) * 100;
-        const activeCls = sym === activePair
-          ? "bg-sky-500/20 border-sky-400/60 text-white"
-          : "bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600";
+        const cls = sym === activePair
+          ? "bg-violet-500/20 border-violet-400/60 text-white"
+          : "bg-slate-900/80 border-slate-800 text-slate-300";
         return `
-          <button onclick="selectPair('${sym}')" class="shrink-0 px-3 py-1.5 rounded-xl border text-right transition ${activeCls}">
+          <button onclick="selectPair('${sym}')" class="shrink-0 px-3 py-1.5 rounded-xl border text-right transition ${cls}">
             <div class="mono text-xs font-bold">${sym}</div>
             <div class="flex items-center gap-1.5 mt-0.5">
               <span class="mono text-[11px] text-slate-200">${Number(p).toFixed(c.decimals)}</span>
@@ -389,73 +548,48 @@
       const chgEl = document.getElementById("activePairChange");
       chgEl.textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
       chgEl.className = `mono text-xs font-bold px-2 py-0.5 rounded-md ${chg >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`;
-      document.getElementById("rsiReadout").textContent = rsi.toFixed(1);
 
       document.getElementById("timeframeButtons").innerHTML = TIMEFRAMES.map((tf) => {
         const cls = tf === activeTimeframe
-          ? "bg-sky-500 text-slate-950 font-extrabold"
+          ? "bg-violet-500 text-white font-extrabold"
           : "bg-slate-800/80 text-slate-300 hover:bg-slate-700 font-semibold";
         return `<button onclick="selectTimeframe('${tf}')" class="mono text-xs px-2.5 py-1 rounded-lg transition ${cls}">${tf}</button>`;
       }).join("");
 
-      const ctx = document.getElementById("priceChart").getContext("2d");
-      if (!chart) {
-        chart = new Chart(ctx, {
-          type: "line",
-          data: {
-            labels,
-            datasets: [
-              {
-                label: activePair,
-                data: series,
-                borderColor: "#38bdf8",
-                backgroundColor: "rgba(56, 189, 248, 0.08)",
-                borderWidth: 2.2,
-                pointRadius: 0,
-                tension: 0.25,
-                fill: true,
-              },
-              {
-                label: "EMA 9",
-                data: ema9,
-                borderColor: "#fbbf24",
-                borderWidth: 1.4,
-                pointRadius: 0,
-                tension: 0.25,
-              },
-              {
-                label: "EMA 21",
-                data: ema21,
-                borderColor: "#a78bfa",
-                borderWidth: 1.4,
-                pointRadius: 0,
-                tension: 0.25,
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: false,
-            interaction: { mode: "index", intersect: false },
-            plugins: {
-              legend: { labels: { color: "#cbd5e1", font: { family: "Cairo", size: 11 } } }
-            },
-            scales: {
-              x: { ticks: { color: "#64748b", maxTicksLimit: 7, font: { family: "JetBrains Mono", size: 10 } }, grid: { color: "rgba(148,163,184,0.06)" } },
-              y: { position: "right", ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } }, grid: { color: "rgba(148,163,184,0.08)" } }
-            }
-          },
-          plugins: [tradeMarkersPlugin]
-        });
-      } else {
-        chart.data.labels = labels;
-        chart.data.datasets[0].label = activePair;
-        chart.data.datasets[0].data = series;
-        chart.data.datasets[1].data = ema9;
-        chart.data.datasets[2].data = ema21;
-        chart.update("none");
+      const tr = (state.trends && state.trends[activePair]) || {};
+      document.getElementById("trend15M").innerHTML = formatTrendBadge("15 دقيقة", tr["15M"] || "متذبذب");
+      document.getElementById("trend1H").innerHTML = formatTrendBadge("ساعة", tr["1H"] || "متذبذب");
+      document.getElementById("trend4H").innerHTML = formatTrendBadge("4 ساعات", tr["4H"] || "متذبذب");
+      document.getElementById("trend1D").innerHTML = formatTrendBadge("يومي", tr["1D"] || "متذبذب");
+
+      const lvls = (state.levels && state.levels[activePair]) || {};
+      document.getElementById("levelsPairTitle").textContent = activePair;
+      document.getElementById("lvlR2").textContent = lvls.r2 !== undefined ? Number(lvls.r2).toFixed(cfg.decimals) : "--";
+      document.getElementById("lvlR1").textContent = lvls.r1 !== undefined ? Number(lvls.r1).toFixed(cfg.decimals) : "--";
+      document.getElementById("lvlPivot").textContent = lvls.pivot !== undefined ? Number(lvls.pivot).toFixed(cfg.decimals) : "--";
+      document.getElementById("lvlS1").textContent = lvls.s1 !== undefined ? Number(lvls.s1).toFixed(cfg.decimals) : "--";
+      document.getElementById("lvlS2").textContent = lvls.s2 !== undefined ? Number(lvls.s2).toFixed(cfg.decimals) : "--";
+
+      const closes = (state.candles[activePair] || []).map(c => c.c);
+      document.getElementById("rsiReadout").textContent = computeRSI(closes, 14).toFixed(1);
+
+      drawCandlestickChart();
+
+      document.getElementById("quickLotLabel").textContent = String(botCfg.lot_size || 0.05);
+      if (!configDirty) {
+        document.getElementById("cfgLot").value = botCfg.lot_size || 0.05;
+        document.getElementById("cfgSl").value = botCfg.sl_pips || 25;
+        document.getElementById("cfgTp").value = botCfg.tp_pips || 50;
+        document.getElementById("cfgMaxLoss").value = botCfg.max_daily_loss_usd || 150;
       }
+
+      document.getElementById("botSymbolSelector").innerHTML = Object.keys(state.assets_config).map((sym) => {
+        const selected = selectedSymbolsDraft.includes(sym);
+        const cls = selected
+          ? "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+          : "bg-slate-900 border-slate-700 text-slate-400";
+        return `<button onclick="toggleAllowedSymbol('${sym}')" class="mono text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${cls}">${selected ? "✓ " : ""}${sym}</button>`;
+      }).join("");
 
       const allPairTrades = [
         ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
@@ -476,12 +610,12 @@
           </div>
         `;
       } else {
-        bannerEl.textContent = "لا توجد صفقات مسجلة على هذا الزوج حالياً. سيوضح الشارت هنا تلقائياً سبب فتح وإغلاق كل صفقة فور تنفيذها.";
+        bannerEl.textContent = "لا توجد صفقات على هذا الزوج حالياً. اضبط إعداداتك وشغّل البوت أو افتح صفقة يدوية.";
       }
 
       const openEl = document.getElementById("openPositionsList");
       if (!state.open_positions.length) {
-        openEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لا توجد صفقات مفتوحة حالياً — البوت يراقب الفرص تلقائياً.</div>`;
+        openEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لا توجد صفقات مفتوحة حالياً.</div>`;
       } else {
         openEl.innerHTML = state.open_positions.map((pos) => {
           const c = state.assets_config[pos.symbol];
@@ -489,12 +623,12 @@
           const diff = pos.side === "BUY" ? (p - pos.entry) : (pos.entry - p);
           const uPnl = ((diff / c.pip_size) * c.pip_value_per_lot * pos.lots);
           return `
-            <div onclick="focusTradeOnChart('${pos.symbol}', ${pos.id})" class="cursor-pointer rounded-xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 p-2.5 text-xs space-y-1.5">
+            <div onclick="focusTradeOnChart('${pos.symbol}', ${pos.id})" class="cursor-pointer rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 text-xs space-y-1">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2">
                   <span class="mono font-bold text-white">#${pos.id} ${pos.symbol}</span>
                   <span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${pos.side === "BUY" ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}">${pos.side === "BUY" ? "شراء" : "بيع"}</span>
-                  <span class="text-[10px] text-slate-400">(${pos.mode || "آلي"})</span>
+                  <span class="mono text-[10px] text-slate-400">${pos.lots} lot</span>
                 </div>
                 <div class="flex items-center gap-2">
                   <span class="mono font-bold ${uPnl >= 0 ? "text-emerald-400" : "text-rose-400"}">${uPnl >= 0 ? "+" : ""}$${uPnl.toFixed(2)}</span>
@@ -513,7 +647,7 @@
         closedEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لم تُغلق أي صفقات بعد.</div>`;
       } else {
         closedEl.innerHTML = closed.slice(0, 20).map((pos) => `
-          <div onclick="focusTradeOnChart('${pos.symbol}', ${pos.id})" class="cursor-pointer rounded-xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 p-2.5 text-xs space-y-1">
+          <div onclick="focusTradeOnChart('${pos.symbol}', ${pos.id})" class="cursor-pointer rounded-xl bg-slate-900/80 border border-slate-800 p-2.5 text-xs space-y-1">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <span class="mono font-bold text-white">#${pos.id} ${pos.symbol}</span>
@@ -531,37 +665,100 @@
     async function fetchState() {
       try {
         const res = await fetch("/api/state", { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
+        if (!res.ok) return;
         state = await res.json();
+        activePair = state.active_pair || activePair;
         activeTimeframe = state.active_timeframe || activeTimeframe;
         renderAll();
-      } catch (err) {
-        console.warn("Polling error:", err);
-      }
+      } catch (_) {}
     }
 
     async function selectPair(sym) {
       activePair = sym;
       highlightedTradeId = null;
-      renderAll();
+      await fetch("/api/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: sym, timeframe: activeTimeframe })
+      });
+      fetchState();
     }
 
     async function selectTimeframe(tf) {
       activeTimeframe = tf;
-      await fetch("/api/timeframe", {
+      await fetch("/api/select", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ timeframe: tf })
+        body: JSON.stringify({ symbol: activePair, timeframe: tf })
       });
+      fetchState();
+    }
+
+    function toggleAllowedSymbol(sym) {
+      if (!selectedSymbolsDraft) selectedSymbolsDraft = [];
+      if (selectedSymbolsDraft.includes(sym)) {
+        selectedSymbolsDraft = selectedSymbolsDraft.filter(s => s !== sym);
+      } else {
+        selectedSymbolsDraft.push(sym);
+      }
       renderAll();
     }
 
+    async function saveBotConfig() {
+      const lot = parseFloat(document.getElementById("cfgLot").value || "0.05");
+      const sl = parseFloat(document.getElementById("cfgSl").value || "25");
+      const tp = parseFloat(document.getElementById("cfgTp").value || "50");
+      const maxLoss = parseFloat(document.getElementById("cfgMaxLoss").value || "150");
+      configDirty = false;
+      await fetch("/api/bot_config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          allowed_symbols: selectedSymbolsDraft || [activePair],
+          lot_size: lot,
+          sl_pips: sl,
+          tp_pips: tp,
+          max_daily_loss_usd: maxLoss,
+        })
+      });
+      fetchState();
+    }
+
+    async function applyPreset(preset) {
+      const lot = parseFloat(document.getElementById("cfgLot").value || "0.05");
+      const cfg = state.assets_config[activePair];
+      const valPerPip = Math.max(0.05, cfg.pip_value_per_lot * lot);
+      let sl = 25, tp = 50;
+      if (preset === "scalp") { sl = 15; tp = 25; }
+      else if (preset === "usd10") { sl = Math.max(10, Math.round(10 / valPerPip)); tp = Math.max(10, Math.round(10 / valPerPip)); }
+      else if (preset === "usd20") { sl = Math.max(12, Math.round(15 / valPerPip)); tp = Math.max(15, Math.round(20 / valPerPip)); }
+      document.getElementById("cfgSl").value = sl;
+      document.getElementById("cfgTp").value = tp;
+      document.querySelectorAll(".preset-btn").forEach(b => {
+        const on = b.dataset.preset === preset;
+        b.className = on
+          ? "preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-violet-500/60 bg-violet-600/25 text-violet-200"
+          : "preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200";
+      });
+      await saveBotConfig();
+    }
+
     async function toggleBot() {
-      await fetch("/api/toggle_bot", {
+      if (!state) return;
+      if (!state.bot_enabled) {
+        if (!selectedSymbolsDraft || !selectedSymbolsDraft.length) {
+          alert("اختر عملة واحدة على الأقل للبوت قبل التشغيل.");
+          return;
+        }
+        await saveBotConfig();
+      }
+      const res = await fetch("/api/toggle_bot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({})
       });
+      const out = await res.json();
+      if (out.error) alert(out.error);
       fetchState();
     }
 
@@ -584,59 +781,46 @@
     }
 
     async function resetDemo() {
+      selectedSymbolsDraft = null;
+      configDirty = false;
       await fetch("/api/reset", { method: "POST" });
       highlightedTradeId = null;
       fetchState();
     }
 
     function focusTradeOnChart(sym, id) {
-      activePair = sym;
       highlightedTradeId = id;
-      renderAll();
-      document.getElementById("priceChart").scrollIntoView({ behavior: "smooth", block: "center" });
+      if (sym !== activePair) selectPair(sym);
+      else renderAll();
+      document.getElementById("candleChart").scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    let sseSource = null;
-    let fallbackTimer = null;
+    ["cfgLot", "cfgSl", "cfgTp", "cfgMaxLoss"].forEach(id => {
+      document.getElementById(id).addEventListener("input", () => { configDirty = true; });
+    });
 
+    let sseSource = null;
     function startRealtimeStream() {
-      if (sseSource) {
-        try { sseSource.close(); } catch (_) {}
-      }
+      if (sseSource) try { sseSource.close(); } catch (_) {}
       if (typeof EventSource === "undefined") {
-        fetchState();
-        fallbackTimer = setInterval(fetchState, 1000);
+        setInterval(fetchState, 1500);
         return;
       }
       sseSource = new EventSource("/api/stream");
       sseSource.onmessage = (event) => {
         try {
           state = JSON.parse(event.data);
+          activePair = state.active_pair || activePair;
           activeTimeframe = state.active_timeframe || activeTimeframe;
-          const badgeTxt = document.getElementById("cloudStatusText");
-          if (badgeTxt && state.last_update_utc) {
-            badgeTxt.textContent = `بث لحظي • ${state.last_update_utc.replace(" UTC", "")}`;
-          }
           renderAll();
-        } catch (err) {
-          console.warn("SSE parse error:", err);
-        }
+        } catch (_) {}
       };
       sseSource.onerror = () => {
-        const badgeTxt = document.getElementById("cloudStatusText");
-        if (badgeTxt) badgeTxt.textContent = "إعادة الاتصال...";
-        if (!fallbackTimer) {
-          fallbackTimer = setInterval(fetchState, 1000);
-        }
-      };
-      sseSource.onopen = () => {
-        if (fallbackTimer) {
-          clearInterval(fallbackTimer);
-          fallbackTimer = null;
-        }
+        setTimeout(fetchState, 1500);
       };
     }
 
+    window.addEventListener("resize", drawCandlestickChart);
     fetchState();
     startRealtimeStream();
   </script>
