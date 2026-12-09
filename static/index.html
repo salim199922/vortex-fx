@@ -123,7 +123,7 @@
         </div>
       </div>
 
-      <!-- Multi-Timeframe Trend Summary Bar -->
+      <!-- Multi-Timeframe Trend Summary Bar (like screenshot) -->
       <div id="mtfTrendBar" class="flex flex-wrap items-center gap-2 text-xs bg-slate-900/75 border border-slate-800/80 rounded-xl px-3 py-2">
         <span class="text-slate-400 font-semibold">الاتجاه الآن:</span>
         <span id="trend15M">15 دقيقة —</span>
@@ -146,8 +146,9 @@
         <span class="text-[10px] text-slate-400">نمط TradingView الاحترافي</span>
       </div>
 
-      <!-- TradingView Candlestick Canvas -->
+      <!-- TradingView Candlestick Canvas (Interactive Pan, Pinch-Zoom, SMC, Volume Profile & MTF Matrix) -->
       <div class="relative w-full h-[380px] sm:h-[460px] bg-[#0b0e11] rounded-xl border border-[#2a2e39] overflow-hidden select-none">
+        <!-- Top-Left TradingView OHLC / Change Readout & Controls -->
         <div class="absolute top-2 left-2 z-10 flex flex-col gap-1 pointer-events-none">
           <div id="tvOhlcReadout" class="mono text-[11px] font-bold text-emerald-400 bg-[#0b0e11]/75 px-2 py-0.5 rounded"></div>
           <div class="flex items-center gap-1 pointer-events-auto">
@@ -157,7 +158,7 @@
           </div>
         </div>
 
-        <!-- Top-Right Floating MTF Trend & RSI Table -->
+        <!-- Top-Right Floating MTF Trend & RSI Table (TradingView style) -->
         <div id="tvMtfOverlay" class="absolute top-2 right-[74px] z-10 rounded-lg bg-[#131722]/88 border border-[#2a2e39] px-2 py-1.5 text-[9.5px] mono pointer-events-none backdrop-blur-sm">
           <div class="grid grid-cols-3 gap-x-2.5 text-slate-400 border-b border-[#2a2e39] pb-0.5 mb-0.5 font-bold">
             <span>TIME</span><span>TREND</span><span>RSI</span>
@@ -169,7 +170,7 @@
         <!-- Inspected Candle OHLC Pill -->
         <div id="candleInspectPill" class="hidden absolute top-14 left-2 z-10 px-2 py-0.5 rounded bg-[#131722]/95 border border-[#363a45] text-[10px] mono text-slate-200 pointer-events-none"></div>
 
-        <!-- Bottom-Right SUMMARY Confluence Card -->
+        <!-- Bottom-Right SUMMARY Confluence Card (TradingView style) -->
         <div id="tvSummaryOverlay" class="absolute bottom-8 right-[74px] z-10 rounded-lg bg-[#131722]/90 border border-[#2a2e39] px-2.5 py-1.5 text-center mono pointer-events-none">
           <div class="text-[8.5px] text-slate-400 tracking-wider border-b border-[#2a2e39] pb-0.5 mb-0.5">📊 SUMMARY</div>
           <div id="tvSummarySignal" class="text-[11px] font-extrabold text-emerald-400">▲ BUY</div>
@@ -177,7 +178,7 @@
           <div id="tvSummaryPct" class="text-[9.5px] font-bold text-rose-400">%63</div>
         </div>
 
-        <!-- Bottom L/S Sentiment Bar -->
+        <!-- Bottom L/S Sentiment Bar (TradingView style) -->
         <div id="tvSentimentBar" class="hidden sm:flex absolute bottom-7 left-1/2 -translate-x-1/2 z-10 items-center gap-1.5 bg-[#131722]/85 border border-[#2a2e39] rounded-full px-2.5 py-0.5 text-[9px] mono pointer-events-none">
           <span id="tvLongPct" class="text-emerald-400 font-bold">L 58%</span>
           <div class="w-16 h-1.5 rounded-full bg-rose-500/70 overflow-hidden">
@@ -208,7 +209,7 @@
         </div>
       </div>
 
-      <!-- Target Presets -->
+      <!-- Target Presets (هدف الصفقة) -->
       <div class="space-y-2 pt-1">
         <div class="flex items-center justify-between text-xs">
           <span class="font-bold text-slate-200">هدف الصفقة السريع:</span>
@@ -266,7 +267,7 @@
         </div>
       </div>
 
-      <!-- Pro Bot Control Panel -->
+      <!-- Pro Bot Control Panel (Manual Activation & Per-Symbol Selection) -->
       <div class="pro-card rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between">
           <h3 class="text-sm sm:text-base font-extrabold text-white">إعدادات وتشغيل البوت الآلي (تحت تحكمك)</h3>
@@ -275,11 +276,13 @@
 
         <div id="botStopBanner" class="hidden rounded-xl bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-xs text-rose-200"></div>
 
+        <!-- Select Allowed Symbols -->
         <div class="space-y-1.5">
           <div class="text-xs text-slate-300 font-bold">1) اختر العملات التي يتداول عليها البوت فقط:</div>
           <div id="botSymbolSelector" class="flex flex-wrap gap-1.5"></div>
         </div>
 
+        <!-- Lot Size, SL, TP, Max Daily Loss -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">حجم اللوت</label>
@@ -458,8 +461,9 @@
     let configDirty = false;
     let mt5Dirty = false;
 
+    // Interactive Chart Viewport State
     let visibleCount = 45;
-    let panOffset = 0;
+    let panOffset = 0; // smooth float candle offset from right edge
     let chartRafPending = false;
     let inertiaRafId = null;
     let inspectedCandleIdx = null;
@@ -656,6 +660,63 @@
       toastTimer = setTimeout(() => el.classList.add("hidden"), 6500);
     }
 
+    const BACKUP_STORAGE_KEY = "vortex_fx_backup_v2";
+    let didAutoRestore = false;
+
+    function saveLocalBackup(st) {
+      try {
+        if (!st) return;
+        const snap = {
+          demo_balance: st.demo_balance,
+          daily_pnl: st.daily_pnl,
+          bot_enabled: st.bot_enabled,
+          bot_stop_reason: st.bot_stop_reason,
+          active_pair: st.active_pair,
+          active_timeframe: st.active_timeframe,
+          bot_config: st.bot_config,
+          active_strategy_id: st.active_strategy_id,
+          strategies: st.strategies,
+          mt5_config: st.mt5_config,
+          next_trade_id: st.next_trade_id,
+          open_positions: st.open_positions,
+          closed_positions: st.closed_positions,
+        };
+        localStorage.setItem(BACKUP_STORAGE_KEY, JSON.stringify(snap));
+      } catch (_) {}
+    }
+
+    async function maybeRestoreFromLocal(nextS) {
+      if (didAutoRestore || !nextS) return false;
+      didAutoRestore = true;
+      try {
+        const raw = localStorage.getItem(BACKUP_STORAGE_KEY);
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        const serverLooksFresh =
+          (nextS.ticks || 0) <= 6 &&
+          !nextS.bot_enabled &&
+          (nextS.open_positions || []).length === 0 &&
+          (nextS.closed_positions || []).length === 0 &&
+          (nextS.strategies || []).length <= 4;
+        const hasSavedWork =
+          saved.bot_enabled ||
+          (saved.open_positions || []).length > 0 ||
+          (saved.closed_positions || []).length > 0 ||
+          (saved.strategies || []).length > 4 ||
+          (saved.mt5_config && saved.mt5_config.enabled);
+        if (serverLooksFresh && hasSavedWork) {
+          await fetch("/api/restore_state", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(saved),
+          });
+          showTradeToast("☁️ تمت استعادة جلستك تلقائياً", "تم استرجاع الرصيد والصفقات والاستراتيجيات وحالة البوت.", "BUY");
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
     function checkTradeAlerts(nextState) {
       if (!nextState) return;
       const openList = nextState.open_positions || [];
@@ -847,6 +908,7 @@
       lastPlotMetrics = { padTop, padBottom, padLeft, padRight, plotW, plotH, stepX, minP, maxP, W, H };
 
       const smc = (state.smc && state.smc[activePair]) || {};
+      const mtf = (state.mtf && state.mtf[activePair]) || {};
 
       // TradingView Grid & Price Axis
       ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
@@ -864,6 +926,7 @@
         ctx.stroke();
         ctx.fillText(pVal.toFixed(decimals), W - padRight + 6, y);
       }
+      // Vertical Gridlines
       const vStep = Math.max(1, Math.floor(candles.length / 5));
       for (let i = 0; i < candles.length; i += vStep) {
         const vx = xOf(i);
@@ -895,6 +958,7 @@
           ctx.font = "bold 9px 'JetBrains Mono', monospace";
           ctx.fillText("DISCOUNT", boxLeft + 6, yDisc - 8);
         }
+        // Dashed EQ line
         ctx.save();
         ctx.setLineDash([4, 4]);
         ctx.strokeStyle = "rgba(209, 212, 220, 0.5)";
@@ -907,6 +971,7 @@
         ctx.fillText(`EQ ${Number(smc.eq).toFixed(decimals)}`, boxLeft + 6, yEq - 7);
         ctx.restore();
 
+        // Demand Zones (+OB)
         (smc.demand_zones || []).forEach((z) => {
           if (z.top < minP || z.bottom > maxP) return;
           const yt = Math.max(padTop, yOf(z.top));
@@ -922,6 +987,7 @@
           ctx.fillText("DEMAND (+OB)", Math.min(W - padRight - 82, xStart + 6), (yt + yb) / 2);
         });
 
+        // Supply Zones (-OB)
         (smc.supply_zones || []).forEach((z) => {
           if (z.top < minP || z.bottom > maxP) return;
           const yt = Math.max(padTop, yOf(z.top));
@@ -937,6 +1003,7 @@
           ctx.fillText("SUPPLY (-OB)", Math.min(W - padRight - 82, xStart + 6), (yt + yb) / 2);
         });
 
+        // BOS Lines
         (smc.bos || []).forEach((b) => {
           if (b.price < minP || b.price > maxP) return;
           const yb = yOf(b.price);
@@ -971,6 +1038,7 @@
       };
 
       if (tvLayers.vp && smc.poc) {
+        // POC solid orange line
         if (smc.poc >= minP && smc.poc <= maxP) {
           const yp = yOf(smc.poc);
           ctx.strokeStyle = "#ff9800";
@@ -981,6 +1049,7 @@
           ctx.stroke();
           drawRightAxisTag(smc.poc, "#ff9800", `${Number(smc.poc).toFixed(decimals)}`);
         }
+        // VAH & VAL dashed blue lines
         [smc.vah, smc.val].forEach((vpVal) => {
           if (!vpVal || vpVal < minP || vpVal > maxP) return;
           const yv = yOf(vpVal);
@@ -1003,7 +1072,7 @@
       ctx.rect(padLeft, padTop, plotW, plotH);
       ctx.clip();
 
-      // Candlesticks
+      // Candlesticks (TradingView Emerald & Crimson)
       const bodyW = Math.max(2.5, Math.min(12, stepX * 0.66));
       candles.forEach((c, idx) => {
         const x = xOf(idx);
@@ -1027,7 +1096,7 @@
         ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
       });
 
-      // EMA 9 & EMA 21 lines
+      // EMA 9 & EMA 21 lines (optional toggle)
       if (tvLayers.ema) {
         const drawLine = (arr, color) => {
           ctx.strokeStyle = color;
@@ -1045,7 +1114,7 @@
         drawLine(ema21, "#a78bfa");
       }
 
-      ctx.restore();
+      ctx.restore(); // end plot clip
 
       // Crosshair for inspected candle
       if (inspectedCandleIdx !== null && inspectedCandleIdx >= 0 && inspectedCandleIdx < candles.length) {
@@ -1193,6 +1262,7 @@
         selectedSymbolsDraft = [...(botCfg.allowed_symbols || ["XAU/USD"])];
       }
 
+      // Source badge
       const srcTxt = document.getElementById("marketSourceText");
       const srcBadge = document.getElementById("marketSourceBadge");
       if (state.data_source === "live") {
@@ -1202,8 +1272,10 @@
         srcTxt.textContent = "وضع احتياطي";
         srcBadge.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30";
       }
-      document.getElementById("lastUpdateText").textContent = `آخر تحديث: ${state.last_update_utc || "--"}`;
+      const cloudTag = state.cloud_backup_active ? "☁️ حفظ سحابي 24/7" : "💾 حفظ تلقائي بالمتصفح";
+      document.getElementById("lastUpdateText").textContent = `آخر تحديث: ${state.last_update_utc || "--"} • ${cloudTag}`;
 
+      // Header & Main Bot Buttons
       const hBtn = document.getElementById("headerBotBtn");
       const hDot = document.getElementById("headerBotDot");
       const hTxt = document.getElementById("headerBotText");
@@ -1235,6 +1307,7 @@
         stopBanner.classList.add("hidden");
       }
 
+      // KPIs
       const bal = state.demo_balance || 10000;
       const dPnl = state.daily_pnl || 0;
       document.getElementById("kpiBalance").textContent = `$${bal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -1246,6 +1319,7 @@
       const wins = closed.filter(t => t.pnl > 0).length;
       document.getElementById("kpiWinRate").textContent = `${closed.length ? Math.round((wins / closed.length) * 100) : 0}%`;
 
+      // Ticker
       document.getElementById("pairTicker").innerHTML = Object.keys(state.assets_config).map((sym) => {
         const c = state.assets_config[sym];
         const p = state.prices[sym];
@@ -1265,6 +1339,7 @@
         `;
       }).join("");
 
+      // Active Pair Header
       const curPrice = state.prices[activePair];
       const openP = state.open_prices[activePair] || curPrice;
       const chg = ((curPrice - openP) / openP) * 100;
@@ -1275,6 +1350,7 @@
       chgEl.textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
       chgEl.className = `mono text-xs font-bold px-2 py-0.5 rounded-md ${chg >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`;
 
+      // Timeframes
       document.getElementById("timeframeButtons").innerHTML = TIMEFRAMES.map((tf) => {
         const cls = tf === activeTimeframe
           ? "bg-violet-500 text-white font-extrabold"
@@ -1282,12 +1358,14 @@
         return `<button onclick="selectTimeframe('${tf}')" class="mono text-xs px-2.5 py-1 rounded-lg transition ${cls}">${tf}</button>`;
       }).join("");
 
+      // Multi-Timeframe Trends
       const tr = (state.trends && state.trends[activePair]) || {};
       document.getElementById("trend15M").innerHTML = formatTrendBadge("15 دقيقة", tr["15M"] || "متذبذب");
       document.getElementById("trend1H").innerHTML = formatTrendBadge("ساعة", tr["1H"] || "متذبذب");
       document.getElementById("trend4H").innerHTML = formatTrendBadge("4 ساعات", tr["4H"] || "متذبذب");
       document.getElementById("trend1D").innerHTML = formatTrendBadge("يومي", tr["1D"] || "متذبذب");
 
+      // Support & Resistance
       const lvls = (state.levels && state.levels[activePair]) || {};
       document.getElementById("levelsPairTitle").textContent = activePair;
       document.getElementById("lvlR2").textContent = lvls.r2 !== undefined ? Number(lvls.r2).toFixed(cfg.decimals) : "--";
@@ -1299,8 +1377,10 @@
       const closes = (state.candles[activePair] || []).map(c => c.c);
       document.getElementById("rsiReadout").textContent = computeRSI(closes, 14).toFixed(1);
 
+      // Draw Candlesticks
       drawCandlestickChart();
 
+      // Bot Config Inputs (only sync when not actively edited)
       document.getElementById("quickLotLabel").textContent = String(botCfg.lot_size || 0.05);
       if (!configDirty) {
         document.getElementById("cfgLot").value = botCfg.lot_size || 0.05;
@@ -1309,6 +1389,7 @@
         document.getElementById("cfgMaxLoss").value = botCfg.max_daily_loss_usd || 150;
       }
 
+      // Bot Symbol Selector
       document.getElementById("botSymbolSelector").innerHTML = Object.keys(state.assets_config).map((sym) => {
         const selected = selectedSymbolsDraft.includes(sym);
         const cls = selected
@@ -1317,6 +1398,7 @@
         return `<button onclick="toggleAllowedSymbol('${sym}')" class="mono text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${cls}">${selected ? "✓ " : ""}${sym}</button>`;
       }).join("");
 
+      // Strategies
       const strategies = state.strategies || [];
       const activeStratId = state.active_strategy_id || "trend_ema_rsi";
       const activeStratObj = strategies.find(s => s.id === activeStratId) || strategies[0];
@@ -1336,6 +1418,7 @@
         }).join("");
       }
 
+      // MT5 Config
       const mt5 = state.mt5_config || {};
       const mt5Badge = document.getElementById("mt5StatusBadge");
       const mt5StatusTxt = document.getElementById("mt5SyncStatusText");
@@ -1358,6 +1441,7 @@
         onMt5ModeChange(false);
       }
 
+      // Trade Reason Banner
       const allPairTrades = [
         ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
         ...state.closed_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: false }))
@@ -1380,6 +1464,7 @@
         bannerEl.textContent = "لا توجد صفقات على هذا الزوج حالياً. اضبط إعداداتك وشغّل البوت أو افتح صفقة يدوية.";
       }
 
+      // Open Positions
       const openEl = document.getElementById("openPositionsList");
       if (!state.open_positions.length) {
         openEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لا توجد صفقات مفتوحة حالياً.</div>`;
@@ -1409,6 +1494,7 @@
         }).join("");
       }
 
+      // Closed Positions
       const closedEl = document.getElementById("closedPositionsList");
       if (!closed.length) {
         closedEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لم تُغلق أي صفقات بعد.</div>`;
@@ -1434,6 +1520,10 @@
         const res = await fetch("/api/state", { cache: "no-store" });
         if (!res.ok) return;
         const nextS = await res.json();
+        if (await maybeRestoreFromLocal(nextS)) {
+          return fetchState();
+        }
+        saveLocalBackup(nextS);
         checkTradeAlerts(nextS);
         state = nextS;
         activePair = state.active_pair || activePair;
@@ -1554,6 +1644,7 @@
     }
 
     async function resetDemo() {
+      try { localStorage.removeItem(BACKUP_STORAGE_KEY); } catch (_) {}
       selectedSymbolsDraft = null;
       configDirty = false;
       await fetch("/api/reset", { method: "POST" });
@@ -1581,6 +1672,7 @@
     ["cfgLot", "cfgSl", "cfgTp", "cfgMaxLoss"].forEach(id => {
       document.getElementById(id).addEventListener("input", () => { configDirty = true; });
     });
+
 
     async function selectStrategy(id) {
       await fetch("/api/strategy/select", {
@@ -1674,6 +1766,7 @@
       sseSource.onmessage = (event) => {
         try {
           const nextS = JSON.parse(event.data);
+          saveLocalBackup(nextS);
           checkTradeAlerts(nextS);
           state = nextS;
           activePair = state.active_pair || activePair;
@@ -1685,6 +1778,7 @@
         setTimeout(fetchState, 1500);
       };
     }
+
 
     // Interactive Chart Touch, Mouse & Wheel Controls
     (function setupChartInteraction() {
