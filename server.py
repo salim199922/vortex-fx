@@ -15,6 +15,7 @@ import json
 import os
 import random
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import time
 import urllib.request
 from datetime import datetime, timezone
@@ -197,6 +198,193 @@ def compute_stochastic(candles: List[Dict[str, Any]], period: int = 14) -> Tuple
     return _k(candles[-period:]), _k(candles[-period - 1 : -1])
 
 
+def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str, Any]:
+    if len(candles) < 20:
+        last_c = candles[-1]["c"] if candles else 0.0
+        return {
+            "poc": last_c, "vah": last_c, "val": last_c,
+            "eq": last_c, "premium_high": last_c, "discount_low": last_c,
+            "demand_zones": [], "supply_zones": [],
+            "bos": [], "buyside_liq": last_c, "sellside_liq": last_c,
+            "summary": {"signal": "NEUTRAL", "score": 4, "total": 8, "pct": 50, "long_pct": 50, "short_pct": 50},
+        }
+
+    recent = candles[-80:]
+    hi_all = max(c["h"] for c in recent)
+    lo_all = min(c["l"] for c in recent)
+    span = max(1e-9, hi_all - lo_all)
+
+    bins = 28
+    vol_bins = [0.0] * bins
+    bin_h = span / bins
+    for c in recent:
+        body = abs(c["c"] - c["o"])
+        rng = max(1e-9, c["h"] - c["l"])
+        proxy_vol = body * 1.5 + rng * 0.5
+        b_lo = max(0, min(bins - 1, int((c["l"] - lo_all) / bin_h)))
+        b_hi = max(0, min(bins - 1, int((c["h"] - lo_all) / bin_h)))
+        share = proxy_vol / max(1, (b_hi - b_lo + 1))
+        for b in range(b_lo, b_hi + 1):
+            vol_bins[b] += share
+
+    poc_idx = max(range(bins), key=lambda i: vol_bins[i])
+    poc = round(lo_all + (poc_idx + 0.5) * bin_h, decimals)
+
+    total_vol = sum(vol_bins) or 1.0
+    target_vol = total_vol * 0.70
+    acc_vol = vol_bins[poc_idx]
+    lo_idx = poc_idx
+    hi_idx = poc_idx
+    while acc_vol < target_vol and (lo_idx > 0 or hi_idx < bins - 1):
+        up_v = vol_bins[hi_idx + 1] if hi_idx + 1 < bins else -1.0
+        dn_v = vol_bins[lo_idx - 1] if lo_idx - 1 >= 0 else -1.0
+        if up_v >= dn_v and hi_idx + 1 < bins:
+            hi_idx += 1
+            acc_vol += vol_bins[hi_idx]
+        elif lo_idx - 1 >= 0:
+            lo_idx -= 1
+            acc_vol += vol_bins[lo_idx]
+        else:
+            break
+    vah = round(lo_all + (hi_idx + 1) * bin_h, decimals)
+    val = round(lo_all + lo_idx * bin_h, decimals)
+
+    sw = candles[-50:]
+    prem_hi = round(max(c["h"] for c in sw), decimals)
+    disc_lo = round(min(c["l"] for c in sw), decimals)
+    eq = round((prem_hi + disc_lo) / 2.0, decimals)
+
+    bodies = [abs(c["c"] - c["o"]) for c in recent]
+    avg_body = (sum(bodies) / len(bodies)) if bodies else 1e-6
+    demand_zones: List[Dict[str, Any]] = []
+    supply_zones: List[Dict[str, Any]] = []
+    n_rec = len(recent)
+    for i in range(2, n_rec - 1):
+        c0 = recent[i]
+        c1 = recent[i + 1]
+        b1 = abs(c1["c"] - c1["o"])
+        if c0["c"] < c0["o"] and c1["c"] > c1["o"] and b1 > avg_body * 1.15 and c1["c"] > c0["h"]:
+            demand_zones.append({"top": round(c0["h"], decimals), "bottom": round(c0["l"], decimals), "idx": n_rec - 1 - i})
+        elif c0["c"] > c0["o"] and c1["c"] < c1["o"] and b1 > avg_body * 1.15 and c1["c"] < c0["l"]:
+            supply_zones.append({"top": round(c0["h"], decimals), "bottom": round(c0["l"], decimals), "idx": n_rec - 1 - i})
+    demand_zones = demand_zones[-2:]
+    supply_zones = supply_zones[-2:]
+
+    swing_highs: List[Tuple[int, float]] = []
+    swing_lows: List[Tuple[int, float]] = []
+    for i in range(2, n_rec - 2):
+        if recent[i]["h"] >= recent[i - 1]["h"] and recent[i]["h"] >= recent[i - 2]["h"] and recent[i]["h"] >= recent[i + 1]["h"] and recent[i]["h"] >= recent[i + 2]["h"]:
+            swing_highs.append((i, recent[i]["h"]))
+        if recent[i]["l"] <= recent[i - 1]["l"] and recent[i]["l"] <= recent[i - 2]["l"] and recent[i]["l"] <= recent[i + 1]["l"] and recent[i]["l"] <= recent[i + 2]["l"]:
+            swing_lows.append((i, recent[i]["l"]))
+
+    bos_list: List[Dict[str, Any]] = []
+    if swing_highs:
+        sh_i, sh_p = swing_highs[-1]
+        for j in range(sh_i + 1, n_rec):
+            if recent[j]["c"] > sh_p:
+                bos_list.append({"dir": "BULL", "price": round(sh_p, decimals), "ago": n_rec - 1 - j})
+                break
+    if swing_lows:
+        sl_i, sl_p = swing_lows[-1]
+        for j in range(sl_i + 1, n_rec):
+            if recent[j]["c"] < sl_p:
+                bos_list.append({"dir": "BEAR", "price": round(sl_p, decimals), "ago": n_rec - 1 - j})
+                break
+
+    buyside_liq = round(swing_highs[-1][1], decimals) if swing_highs else prem_hi
+    sellside_liq = round(swing_lows[-1][1], decimals) if swing_lows else disc_lo
+
+    closes = [c["c"] for c in candles]
+    price = closes[-1]
+    ema9 = compute_ema(closes, 9)
+    ema21 = compute_ema(closes, 21)
+    rsi = compute_rsi(closes, 14)
+    piv = calc_pivot_levels(candles, decimals).get("pivot", eq)
+
+    bull = 0
+    if price >= ema9: bull += 1
+    if ema9 >= ema21: bull += 1
+    if rsi >= 50.0: bull += 1
+    if price >= poc: bull += 1
+    if price <= eq: bull += 1
+    if any(b["dir"] == "BULL" for b in bos_list): bull += 1
+    if demand_zones and price >= demand_zones[-1]["bottom"]: bull += 1
+    if price >= piv: bull += 1
+
+    bear = 8 - bull
+    if bull >= 5:
+        sig = "BUY"
+        score = bull
+    elif bear >= 5:
+        sig = "SELL"
+        score = bear
+    else:
+        sig = "NEUTRAL"
+        score = max(bull, bear)
+
+    return {
+        "poc": poc,
+        "vah": vah,
+        "val": val,
+        "eq": eq,
+        "premium_high": prem_hi,
+        "discount_low": disc_lo,
+        "demand_zones": demand_zones,
+        "supply_zones": supply_zones,
+        "bos": bos_list,
+        "buyside_liq": buyside_liq,
+        "sellside_liq": sellside_liq,
+        "summary": {
+            "signal": sig,
+            "score": score,
+            "total": 8,
+            "pct": int(round((score / 8.0) * 100)),
+            "long_pct": int(round((bull / 8.0) * 100)),
+            "short_pct": 100 - int(round((bull / 8.0) * 100)),
+        },
+    }
+
+
+def compute_mtf_matrix(candles: List[Dict[str, Any]]) -> Dict[str, Any]:
+    closes = [c["c"] for c in candles]
+    if len(closes) < 20:
+        return {
+            "rows": [
+                {"tf": "1m", "trend": "BULLISH", "rsi": 50},
+                {"tf": "5m", "trend": "BULLISH", "rsi": 50},
+                {"tf": "15m", "trend": "BULLISH", "rsi": 50},
+                {"tf": "1h", "trend": "BULLISH", "rsi": 50},
+            ],
+            "align_dir": "MIXED",
+            "align_count": "2/4",
+        }
+    def _row(tf_label: str, slice_closes: List[float], fast: int, slow: int) -> Dict[str, Any]:
+        e_f = compute_ema(slice_closes, fast)
+        e_s = compute_ema(slice_closes, slow)
+        r = int(round(compute_rsi(slice_closes, min(14, max(5, len(slice_closes) // 2)))))
+        return {"tf": tf_label, "trend": "BULLISH" if e_f >= e_s else "BEARISH", "rsi": r}
+
+    rows = [
+        _row("1m", closes[-24:], 5, 13),
+        _row("5m", closes[-40:], 9, 21),
+        _row("15m", closes[-70:], 12, 26),
+        _row("1h", closes, 20, 50),
+    ]
+    bull_cnt = sum(1 for r in rows if r["trend"] == "BULLISH")
+    bear_cnt = 4 - bull_cnt
+    if bull_cnt >= 3:
+        align_dir = "BUY"
+        align_count = f"{bull_cnt}/4"
+    elif bear_cnt >= 3:
+        align_dir = "SELL"
+        align_count = f"{bear_cnt}/4"
+    else:
+        align_dir = "MIXED"
+        align_count = f"{max(bull_cnt, bear_cnt)}/4"
+    return {"rows": rows, "align_dir": align_dir, "align_count": align_count}
+
+
 def calc_pivot_levels(candles: List[Dict[str, Any]], decimals: int) -> Dict[str, float]:
     if not candles:
         return {"r2": 0.0, "r1": 0.0, "pivot": 0.0, "s1": 0.0, "s2": 0.0}
@@ -365,6 +553,7 @@ def evaluate_strategy_signal(
     prev_price = closes[-2]
     rsi = compute_rsi(closes, rsi_p)
 
+    # --- 4 Proven Built-in Strategies ---
     if stype == "ema_trend":
         f_prev = compute_ema(closes[:-1], p1)
         s_prev = compute_ema(closes[:-1], p2)
@@ -404,6 +593,7 @@ def evaluate_strategy_signal(
         if s1 and prev_price >= s1 and price < s1 and f_curr <= s_curr:
             return "SELL", f"[{sname}] كسر دعم S1 ({s1}) بزخم هابط"
 
+    # --- Custom User-Built Indicator Types ---
     elif stype == "ema_cross":
         f_prev = compute_ema(closes[:-1], p1)
         s_prev = compute_ema(closes[:-1], p2)
@@ -448,6 +638,43 @@ def evaluate_strategy_signal(
             if price < lo:
                 return "SELL", f"[{sname}] كسر أدنى قاع لـ {lookback} شمعة ({lo})"
 
+    elif stype == "smc_ob_bos":
+        smc = compute_smc_and_vp(candles, 5)
+        eq = float(smc.get("eq") or price)
+        in_demand = any(z["bottom"] <= price <= z["top"] * 1.001 for z in smc.get("demand_zones", []))
+        in_supply = any(z["bottom"] * 0.999 <= price <= z["top"] for z in smc.get("supply_zones", []))
+        bull_bos = any(b["dir"] == "BULL" and b["ago"] <= 4 for b in smc.get("bos", []))
+        bear_bos = any(b["dir"] == "BEAR" and b["ago"] <= 4 for b in smc.get("bos", []))
+        if (in_demand and price <= eq) or (bull_bos and price <= eq):
+            return "BUY", f"[{sname}] منطقة طلب Demand (+OB) + Discount (EQ {eq})"
+        if (in_supply and price >= eq) or (bear_bos and price >= eq):
+            return "SELL", f"[{sname}] منطقة عرض Supply (-OB) + Premium (EQ {eq})"
+
+    elif stype == "volume_profile":
+        smc = compute_smc_and_vp(candles, 5)
+        poc = float(smc.get("poc") or price)
+        vah = float(smc.get("vah") or price)
+        val = float(smc.get("val") or price)
+        if (prev_price <= val and price > val) or (prev_price <= poc and price > poc):
+            return "BUY", f"[{sname}] ارتداد Volume Profile فوق VAL/POC ({poc})"
+        if (prev_price >= vah and price < vah) or (prev_price >= poc and price < poc):
+            return "SELL", f"[{sname}] رفض Volume Profile تحت VAH/POC ({poc})"
+
+    elif stype == "mtf_align":
+        mtf = compute_mtf_matrix(candles)
+        if mtf["align_dir"] == "BUY" and rsi < buy_lvl:
+            return "BUY", f"[{sname}] توافق فريمات صاعد ({mtf['align_count']}) + RSI {rsi:.1f}"
+        if mtf["align_dir"] == "SELL" and rsi > sell_lvl:
+            return "SELL", f"[{sname}] توافق فريمات هابط ({mtf['align_count']}) + RSI {rsi:.1f}"
+
+    elif stype == "tv_confluence":
+        smc = compute_smc_and_vp(candles, 5)
+        summ = smc.get("summary", {})
+        if summ.get("signal") == "BUY" and summ.get("pct", 0) >= 62:
+            return "BUY", f"[{sname}] ملخص تريدنج فيو BUY ({summ.get('score')}/8 - {summ.get('pct')}%)"
+        if summ.get("signal") == "SELL" and summ.get("pct", 0) >= 62:
+            return "SELL", f"[{sname}] ملخص تريدنج فيو SELL ({summ.get('score')}/8 - {summ.get('pct')}%)"
+
     return None, ""
 
 
@@ -466,6 +693,8 @@ class CloudTradingEngine:
         candles_by_pair: Dict[str, List[Dict[str, Any]]] = {}
         levels_by_pair: Dict[str, Dict[str, float]] = {}
         trends_by_pair: Dict[str, Dict[str, str]] = {}
+        smc_by_pair: Dict[str, Any] = {}
+        mtf_by_pair: Dict[str, Any] = {}
 
         for sym, cfg in ASSETS_CONFIG.items():
             c_list = make_synthetic_candles(cfg["fallback_price"], cfg["volatility"], cfg["decimals"], 120)
@@ -473,6 +702,8 @@ class CloudTradingEngine:
             open_prices[sym] = c_list[0]["o"]
             prices[sym] = c_list[-1]["c"]
             levels_by_pair[sym] = calc_pivot_levels(c_list, cfg["decimals"])
+            smc_by_pair[sym] = compute_smc_and_vp(c_list, cfg["decimals"])
+            mtf_by_pair[sym] = compute_mtf_matrix(c_list)
             trends_by_pair[sym] = {
                 "15M": classify_trend([x["c"] for x in c_list[-30:]]),
                 "1H": classify_trend([x["c"] for x in c_list[-45:]]),
@@ -565,6 +796,8 @@ class CloudTradingEngine:
             "candles": candles_by_pair,
             "levels": levels_by_pair,
             "trends": trends_by_pair,
+            "smc": smc_by_pair,
+            "mtf": mtf_by_pair,
             "open_positions": [],
             "closed_positions": [],
             "last_update_utc": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
@@ -623,6 +856,8 @@ class CloudTradingEngine:
                 self.state["prices"][sym] = live_price
                 self.state["open_prices"][sym] = prev_close
                 self.state["levels"][sym] = calc_pivot_levels(candles, cfg["decimals"])
+                self.state.setdefault("smc", {})[sym] = compute_smc_and_vp(candles, cfg["decimals"])
+                self.state.setdefault("mtf", {})[sym] = compute_mtf_matrix(candles)
                 closes = [c["c"] for c in candles]
                 self.state["trends"][sym] = {
                     "15M": classify_trend(closes[-28:]),
@@ -638,17 +873,21 @@ class CloudTradingEngine:
         with self.lock:
             active_pair = self.state.get("active_pair", "XAU/USD")
             active_tf = self.state.get("active_timeframe", "15M")
-            allowed = list(self.state["bot_config"].get("allowed_symbols") or [])
-            symbols_to_refresh = list(dict.fromkeys([active_pair] + allowed))
+            all_symbols = list(ASSETS_CONFIG.keys())
 
         now = time.time()
-        any_live = False
-        for sym in symbols_to_refresh:
-            min_gap = 2.0 if sym == active_pair else 8.0
+        due_symbols: List[str] = []
+        for sym in all_symbols:
+            min_gap = 2.0 if sym == active_pair else 4.0
             if now - self.last_fetch_ts.get(f"{sym}:{active_tf}", 0.0) >= min_gap:
                 self.last_fetch_ts[f"{sym}:{active_tf}"] = now
-                if self._refresh_symbol_market_data(sym, active_tf):
-                    any_live = True
+                due_symbols.append(sym)
+
+        any_live = False
+        if due_symbols:
+            with ThreadPoolExecutor(max_workers=min(8, len(due_symbols))) as pool:
+                results = list(pool.map(lambda s: self._refresh_symbol_market_data(s, active_tf), due_symbols))
+            any_live = any(results)
 
         with self.update_cond:
             self.state["ticks"] += 1
@@ -742,7 +981,7 @@ class CloudTradingEngine:
 
                 active_strat_id = self.state.get("active_strategy_id", "trend_ema_rsi")
                 strategies = self.state.get("strategies") or []
-                active_strat = next((s for s in strategies if s["id"] == active_strat_id), strategies[0] if strategies else {"id": "trend_ema_rsi", "name": "تقاطع EMA 9/21", "type": "ema_trend"})
+                active_strat = next((s for s in strategies if s["id"] == active_strat_id), strategies[0] if strategies else {"id": "ema_cross", "name": "تقاطع EMA 9/21", "type": "ema_cross"})
 
                 for sym in bot_cfg.get("allowed_symbols", []):
                     if sym not in ASSETS_CONFIG or sym in open_syms:
@@ -980,7 +1219,7 @@ class CloudTradingEngine:
             if not name:
                 return {"error": "اكتب اسم الاستراتيجية أولاً"}
             stype = str(data.get("type") or "ema_cross")
-            if stype not in ("ema_cross", "sma_cross", "rsi_reversal", "bb_rsi", "macd_trend", "stochastic", "donchian", "sr_breakout", "ema_trend"):
+            if stype not in ("smc_ob_bos", "volume_profile", "mtf_align", "tv_confluence", "ema_cross", "sma_cross", "rsi_reversal", "bb_rsi", "macd_trend", "stochastic", "donchian", "sr_breakout", "ema_trend"):
                 stype = "ema_cross"
             new_id = f"custom_{int(time.time() * 1000)}"
             new_strat = {
