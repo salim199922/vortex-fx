@@ -30,6 +30,87 @@ BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 STATE_FILE = BASE_DIR / "cloud_bot_state.json"
 
+GIST_ID = os.environ.get("GIST_ID", "").strip()
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
+GIST_FILENAME = "vortex_fx_cloud_state.json"
+
+PERSIST_KEYS = (
+    "initial_balance",
+    "demo_balance",
+    "daily_pnl",
+    "bot_enabled",
+    "bot_stop_reason",
+    "active_pair",
+    "active_timeframe",
+    "bot_config",
+    "active_strategy_id",
+    "strategies",
+    "mt5_config",
+    "next_trade_id",
+    "open_positions",
+    "closed_positions",
+)
+
+
+def extract_persist_payload(state: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: state[k] for k in PERSIST_KEYS if k in state}
+
+
+def load_state_from_gist() -> Optional[Dict[str, Any]]:
+    if not (GIST_ID and GITHUB_TOKEN):
+        return None
+    url = f"https://api.github.com/gists/{GIST_ID}"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "VortexFX-Cloud/2.0",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        files = data.get("files") or {}
+        f_obj = files.get(GIST_FILENAME)
+        if not f_obj:
+            return None
+        content = f_obj.get("content")
+        if not content and f_obj.get("raw_url"):
+            r2 = urllib.request.Request(f_obj["raw_url"], headers={"User-Agent": "VortexFX-Cloud/2.0"})
+            with urllib.request.urlopen(r2, timeout=6.0) as resp2:
+                content = resp2.read().decode("utf-8")
+        return json.loads(content) if content else None
+    except Exception:
+        return None
+
+
+def save_state_to_gist(payload: Dict[str, Any]) -> Tuple[bool, str]:
+    if not (GIST_ID and GITHUB_TOKEN):
+        return False, "غير مفعّل (أضف GIST_ID و GITHUB_TOKEN في Render)"
+    url = f"https://api.github.com/gists/{GIST_ID}"
+    body = json.dumps(
+        {"files": {GIST_FILENAME: {"content": json.dumps(payload, ensure_ascii=False, indent=2)}}},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "Authorization": f"Bearer {GITHUB_TOKEN}",
+            "Accept": "application/vnd.github+json",
+            "Content-Type": "application/json",
+            "User-Agent": "VortexFX-Cloud/2.0",
+        },
+        method="PATCH",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6.0) as resp:
+            return (200 <= resp.status < 300), f"محفوظ سحابياً ({datetime.now(timezone.utc).strftime('%H:%M:%S')} UTC)"
+    except Exception as exc:
+        return False, f"تعذر الحفظ السحابي: {str(exc)[:50]}"
+
+
 TIMEFRAMES = ["1M", "5M", "15M", "1H", "4H", "1D"]
 
 ASSETS_CONFIG: Dict[str, Dict[str, Any]] = {
@@ -154,6 +235,7 @@ def compute_rsi(prices: List[float], period: int = 14) -> float:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
+
 def compute_sma(prices: List[float], period: int) -> float:
     if not prices:
         return 0.0
@@ -198,6 +280,7 @@ def compute_stochastic(candles: List[Dict[str, Any]], period: int = 14) -> Tuple
     return _k(candles[-period:]), _k(candles[-period - 1 : -1])
 
 
+
 def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str, Any]:
     if len(candles) < 20:
         last_c = candles[-1]["c"] if candles else 0.0
@@ -214,6 +297,7 @@ def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str
     lo_all = min(c["l"] for c in recent)
     span = max(1e-9, hi_all - lo_all)
 
+    # Volume Profile (28 price bins)
     bins = 28
     vol_bins = [0.0] * bins
     bin_h = span / bins
@@ -249,11 +333,13 @@ def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str
     vah = round(lo_all + (hi_idx + 1) * bin_h, decimals)
     val = round(lo_all + lo_idx * bin_h, decimals)
 
+    # Premium / Discount / EQ (last 50 candles)
     sw = candles[-50:]
     prem_hi = round(max(c["h"] for c in sw), decimals)
     disc_lo = round(min(c["l"] for c in sw), decimals)
     eq = round((prem_hi + disc_lo) / 2.0, decimals)
 
+    # Order Blocks (Demand / +OB & Supply / -OB)
     bodies = [abs(c["c"] - c["o"]) for c in recent]
     avg_body = (sum(bodies) / len(bodies)) if bodies else 1e-6
     demand_zones: List[Dict[str, Any]] = []
@@ -270,6 +356,7 @@ def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str
     demand_zones = demand_zones[-2:]
     supply_zones = supply_zones[-2:]
 
+    # Swing Highs / Lows for BOS & Liquidity
     swing_highs: List[Tuple[int, float]] = []
     swing_lows: List[Tuple[int, float]] = []
     for i in range(2, n_rec - 2):
@@ -295,6 +382,7 @@ def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str
     buyside_liq = round(swing_highs[-1][1], decimals) if swing_highs else prem_hi
     sellside_liq = round(swing_lows[-1][1], decimals) if swing_lows else disc_lo
 
+    # Summary Confluence (8 factors)
     closes = [c["c"] for c in candles]
     price = closes[-1]
     ema9 = compute_ema(closes, 9)
@@ -307,7 +395,7 @@ def compute_smc_and_vp(candles: List[Dict[str, Any]], decimals: int) -> Dict[str
     if ema9 >= ema21: bull += 1
     if rsi >= 50.0: bull += 1
     if price >= poc: bull += 1
-    if price <= eq: bull += 1
+    if price <= eq: bull += 1  # Discount is favorable for BUY
     if any(b["dir"] == "BULL" for b in bos_list): bull += 1
     if demand_zones and price >= demand_zones[-1]["bottom"]: bull += 1
     if price >= piv: bull += 1
@@ -480,6 +568,7 @@ def fetch_yahoo_candles(ticker: str, interval: str, range_str: str, decimals: in
         return None
 
 
+
 def fetch_spot_gold_price(decimals: int = 2) -> Optional[float]:
     for url, kind in [
         ("https://api.gold-api.com/price/XAU", "goldapi"),
@@ -529,6 +618,7 @@ def make_synthetic_candles(base: float, vol: float, decimals: int, count: int = 
         )
         price = c
     return candles
+
 
 
 def evaluate_strategy_signal(
@@ -638,6 +728,7 @@ def evaluate_strategy_signal(
             if price < lo:
                 return "SELL", f"[{sname}] كسر أدنى قاع لـ {lookback} شمعة ({lo})"
 
+
     elif stype == "smc_ob_bos":
         smc = compute_smc_and_vp(candles, 5)
         eq = float(smc.get("eq") or price)
@@ -684,6 +775,8 @@ class CloudTradingEngine:
         self.update_cond = threading.Condition(self.lock)
         self.version = 0
         self.last_fetch_ts: Dict[str, float] = {}
+        self.last_gist_push_ts: float = 0.0
+        self.gist_status: str = 'محفوظ سحابياً' if (GIST_ID and GITHUB_TOKEN) else 'حفظ محلي + متصفح'
         self.state: Dict[str, Any] = {}
         self._load_or_init()
 
@@ -715,7 +808,7 @@ class CloudTradingEngine:
             "initial_balance": 10000.0,
             "demo_balance": 10000.0,
             "daily_pnl": 0.0,
-            "bot_enabled": False,
+            "bot_enabled": False,  # OFF by default — user turns it on manually
             "bot_stop_reason": "",
             "active_pair": "XAU/USD",
             "active_timeframe": "15M",
@@ -813,13 +906,30 @@ class CloudTradingEngine:
                 return
             except Exception:
                 pass
+        gist_loaded = load_state_from_gist()
+        if isinstance(gist_loaded, dict) and gist_loaded:
+            fresh = self._build_fresh_state()
+            fresh.update(gist_loaded)
+            self.state = fresh
+            self.gist_status = "تمت الاستعادة من السحابة تلقائياً"
+            self._save(force_gist=False)
+            return
         self.state = self._build_fresh_state()
-        self._save()
+        self._save(force_gist=False)
 
-    def _save(self) -> None:
+    def _save(self, force_gist: bool = False) -> None:
         tmp = STATE_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.state, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(STATE_FILE)
+        if GIST_ID and GITHUB_TOKEN:
+            now = time.time()
+            if force_gist or (now - self.last_gist_push_ts >= 20.0):
+                self.last_gist_push_ts = now
+                payload = extract_persist_payload(self.state)
+                def _push() -> None:
+                    ok, msg = save_state_to_gist(payload)
+                    self.gist_status = msg
+                threading.Thread(target=_push, daemon=True).start()
 
     def _notify_clients(self) -> None:
         self.version += 1
@@ -831,6 +941,7 @@ class CloudTradingEngine:
         dec = cfg["decimals"]
         res = fetch_yahoo_candles(cfg["yahoo"], interval, range_str, dec, resample_4h=(tf == "4H"))
 
+        # For Spot Gold (XAU/USD), if XAUUSD=X has sparse intraday candles, use GC=F candles calibrated to Spot Gold
         if sym == "XAU/USD":
             fut_res = fetch_yahoo_candles("GC=F", interval, range_str, dec, resample_4h=(tf == "4H"))
             if fut_res is not None:
@@ -896,6 +1007,7 @@ class CloudTradingEngine:
             self.state["last_update_utc"] = f"{now_iso} UTC"
 
             if not any_live and self.state.get("data_source") != "live":
+                # Keep fallback simulation gentle if running completely offline
                 for sym, cfg in ASSETS_CONFIG.items():
                     candles = self.state["candles"][sym]
                     last_c = candles[-1]
@@ -911,15 +1023,22 @@ class CloudTradingEngine:
                             self.state["candles"][sym] = candles[-120:]
                     self.state["levels"][sym] = calc_pivot_levels(self.state["candles"][sym], cfg["decimals"])
 
+            active_strat_id = self.state.get("active_strategy_id", "trend_ema_rsi")
+            strategies = self.state.get("strategies") or []
+            active_strat = next(
+                (s for s in strategies if s["id"] == active_strat_id),
+                strategies[0] if strategies else {"id": "ema_cross", "name": "تقاطع EMA 9/21", "type": "ema_cross"},
+            )
+
+            # Check open positions SL / TP / Reverse signal (strictly using the active strategy)
             still_open: List[Dict[str, Any]] = []
             for pos in self.state["open_positions"]:
                 sym = pos["symbol"]
                 cfg = ASSETS_CONFIG[sym]
                 price = self.state["prices"][sym]
                 side = pos["side"]
-                closes = [c["c"] for c in self.state["candles"][sym]]
-                ema9 = compute_ema(closes, 9)
-                ema21 = compute_ema(closes, 21)
+                candles_sym = self.state["candles"][sym]
+                lvls_sym = self.state.get("levels", {}).get(sym, {})
 
                 close_code: Optional[str] = None
                 close_reason: Optional[str] = None
@@ -931,9 +1050,6 @@ class CloudTradingEngine:
                     elif price >= pos["tp"]:
                         close_code = "TP"
                         close_reason = f"تحقق هدف الربح ({pos['tp']})"
-                    elif len(closes) >= 25 and ema9 < ema21 and (tick_idx - pos["entry_tick"]) >= 8:
-                        close_code = "SIGNAL"
-                        close_reason = "تقاطع عكسي هابط (EMA9 < EMA21)"
                 else:
                     if price >= pos["sl"]:
                         close_code = "SL"
@@ -941,9 +1057,12 @@ class CloudTradingEngine:
                     elif price <= pos["tp"]:
                         close_code = "TP"
                         close_reason = f"تحقق هدف الربح ({pos['tp']})"
-                    elif len(closes) >= 25 and ema9 > ema21 and (tick_idx - pos["entry_tick"]) >= 8:
+
+                if not close_code and pos.get("mode") != "يدوي" and (tick_idx - pos["entry_tick"]) >= 8:
+                    rev_side, rev_reason = evaluate_strategy_signal(active_strat, candles_sym, lvls_sym)
+                    if (side == "BUY" and rev_side == "SELL") or (side == "SELL" and rev_side == "BUY"):
                         close_code = "SIGNAL"
-                        close_reason = "تقاطع عكسي صاعد (EMA9 > EMA21)"
+                        close_reason = f"إشارة عكسية من نفس الاستراتيجية: {rev_reason}"
 
                 if close_code:
                     diff = (price - pos["entry"]) if side == "BUY" else (pos["entry"] - price)
@@ -967,21 +1086,19 @@ class CloudTradingEngine:
 
             self.state["open_positions"] = still_open
 
+            # Auto-stop bot if max daily loss reached
             max_loss = float(self.state["bot_config"].get("max_daily_loss_usd", 150.0))
             if self.state["bot_enabled"] and self.state["daily_pnl"] <= -abs(max_loss):
                 self.state["bot_enabled"] = False
                 self.state["bot_stop_reason"] = f"تم إيقاف البوت تلقائياً: وصلت الخسارة اليومية إلى ${abs(self.state['daily_pnl']):.2f}"
 
+            # Only trade user-selected symbols when bot_enabled is True
             if self.state["bot_enabled"]:
                 open_syms = {p["symbol"] for p in self.state["open_positions"]}
                 bot_cfg = self.state["bot_config"]
                 lots = float(bot_cfg.get("lot_size", 0.05))
                 sl_pips = float(bot_cfg.get("sl_pips", 25.0))
                 tp_pips = float(bot_cfg.get("tp_pips", 50.0))
-
-                active_strat_id = self.state.get("active_strategy_id", "trend_ema_rsi")
-                strategies = self.state.get("strategies") or []
-                active_strat = next((s for s in strategies if s["id"] == active_strat_id), strategies[0] if strategies else {"id": "ema_cross", "name": "تقاطع EMA 9/21", "type": "ema_cross"})
 
                 for sym in bot_cfg.get("allowed_symbols", []):
                     if sym not in ASSETS_CONFIG or sym in open_syms:
@@ -1028,6 +1145,8 @@ class CloudTradingEngine:
                 **self.state,
                 "assets_config": ASSETS_CONFIG,
                 "timeframes": TIMEFRAMES,
+                "cloud_backup_active": bool(GIST_ID and GITHUB_TOKEN),
+                "cloud_backup_status": self.gist_status,
                 "version": self.version,
             }
 
@@ -1039,6 +1158,8 @@ class CloudTradingEngine:
                 **self.state,
                 "assets_config": ASSETS_CONFIG,
                 "timeframes": TIMEFRAMES,
+                "cloud_backup_active": bool(GIST_ID and GITHUB_TOKEN),
+                "cloud_backup_status": self.gist_status,
                 "version": self.version,
             }
 
@@ -1065,7 +1186,7 @@ class CloudTradingEngine:
                 self.state["bot_enabled"] = want_on
                 if want_on:
                     self.state["bot_stop_reason"] = ""
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"bot_enabled": self.state["bot_enabled"], "bot_config": cfg}
 
@@ -1115,7 +1236,7 @@ class CloudTradingEngine:
                 "mode": "يدوي",
             }
             self.state["open_positions"].append(pos)
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"trade": pos}
 
@@ -1142,7 +1263,7 @@ class CloudTradingEngine:
                     }
                     self.state["open_positions"].pop(idx)
                     self.state["closed_positions"].insert(0, closed)
-                    self._save()
+                    self._save(force_gist=True)
                     self._notify_clients()
                     return {"closed": closed}
             return {"error": "Trade not found"}
@@ -1209,7 +1330,7 @@ class CloudTradingEngine:
             if not any(s["id"] == strat_id for s in strategies):
                 return {"error": "الاستراتيجية غير موجودة"}
             self.state["active_strategy_id"] = strat_id
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"active_strategy_id": strat_id}
 
@@ -1236,7 +1357,7 @@ class CloudTradingEngine:
             }
             self.state.setdefault("strategies", []).append(new_strat)
             self.state["active_strategy_id"] = new_id
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"strategy": new_strat, "active_strategy_id": new_id}
 
@@ -1249,7 +1370,7 @@ class CloudTradingEngine:
             self.state["strategies"] = [s for s in strategies if s["id"] != strat_id]
             if self.state.get("active_strategy_id") == strat_id:
                 self.state["active_strategy_id"] = "trend_ema_rsi"
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"status": "deleted"}
 
@@ -1281,14 +1402,25 @@ class CloudTradingEngine:
                     if mt5.get("bridge_url")
                     else "أدخل رابط جسر MT5 / Webhook للتفعيل"
                 )
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"mt5_config": mt5}
+
+    def restore_state(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            if not isinstance(data, dict):
+                return {"error": "Invalid backup"}
+            for k in PERSIST_KEYS:
+                if k in data:
+                    self.state[k] = data[k]
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"status": "restored"}
 
     def reset_demo(self) -> Dict[str, Any]:
         with self.update_cond:
             self.state = self._build_fresh_state()
-            self._save()
+            self._save(force_gist=True)
             self._notify_clients()
             return {"status": "reset"}
 
@@ -1400,6 +1532,9 @@ class VortexRequestHandler(SimpleHTTPRequestHandler):
             return
         if parsed.path == "/api/close_trade":
             self._send_json(ENGINE.close_manual_trade(int(data.get("id", 0))))
+            return
+        if parsed.path == "/api/restore_state":
+            self._send_json(ENGINE.restore_state(data))
             return
         if parsed.path == "/api/reset":
             self._send_json(ENGINE.reset_demo())
