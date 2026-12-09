@@ -47,7 +47,11 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="alertToggleBtn" onclick="toggleTradeAlerts()" class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/40" title="تفعيل/إيقاف تنبيهات الصفقات">
+          <span id="alertBellIcon">🔔</span>
+          <span id="alertBellText" class="hidden sm:inline">التنبيهات: مفعلة</span>
+        </button>
         <button id="headerBotBtn" onclick="toggleBot()" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700">
           <span id="headerBotDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
           <span id="headerBotText">البوت: متوقف</span>
@@ -58,6 +62,17 @@
       </div>
     </div>
   </header>
+
+  <!-- Floating Trade Alert Toast -->
+  <div id="tradeAlertToast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl bg-[#131722]/95 backdrop-blur-md border border-emerald-500/50 shadow-2xl p-3.5 text-xs transition-all">
+    <div class="flex items-start justify-between gap-2">
+      <div class="space-y-1">
+        <div id="toastAlertTitle" class="font-extrabold text-sm text-white"></div>
+        <div id="toastAlertBody" class="text-slate-300 leading-relaxed"></div>
+      </div>
+      <button onclick="document.getElementById('tradeAlertToast').classList.add('hidden')" class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
+    </div>
+  </div>
 
   <!-- Asset Ticker Strip -->
   <div class="border-b border-slate-800/70 bg-slate-900/40">
@@ -120,18 +135,58 @@
         <span id="trend1D">يومي —</span>
       </div>
 
-      <!-- Candlestick Canvas (Interactive Pan, Zoom & Tappable Trade Markers) -->
-      <div class="relative w-full h-[320px] sm:h-[400px] bg-[#060911] rounded-xl border border-slate-800/80 overflow-hidden select-none">
-        <div class="absolute top-2 left-2 z-10 flex items-center gap-1">
-          <button onclick="zoomChart(-10)" title="تكبير" class="w-7 h-7 rounded-lg bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm flex items-center justify-center">+</button>
-          <button onclick="zoomChart(10)" title="تصغير" class="w-7 h-7 rounded-lg bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm flex items-center justify-center">−</button>
-          <button id="liveSnapBtn" onclick="resetChartViewport()" class="hidden px-2 h-7 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-white text-[10px] font-bold">مباشر ⌖</button>
+      <!-- TradingView Chart Indicator Toggles -->
+      <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button id="togSmcBtn" onclick="toggleTvLayer('smc')" class="px-2.5 py-1 rounded-lg font-bold border border-sky-500/50 bg-sky-500/20 text-sky-300">SMC (OB / BOS / EQ)</button>
+          <button id="togVpBtn" onclick="toggleTvLayer('vp')" class="px-2.5 py-1 rounded-lg font-bold border border-amber-500/50 bg-amber-500/20 text-amber-300">Volume Profile (POC / VAH / VAL)</button>
+          <button id="togMtfBtn" onclick="toggleTvLayer('mtf')" class="px-2.5 py-1 rounded-lg font-bold border border-emerald-500/50 bg-emerald-500/20 text-emerald-300">جدول MTF</button>
+          <button id="togEmaBtn" onclick="toggleTvLayer('ema')" class="px-2.5 py-1 rounded-lg font-bold border border-violet-500/50 bg-violet-500/20 text-violet-300">EMA 9/21</button>
+        </div>
+        <span class="text-[10px] text-slate-400">نمط TradingView الاحترافي</span>
+      </div>
+
+      <!-- TradingView Candlestick Canvas -->
+      <div class="relative w-full h-[380px] sm:h-[460px] bg-[#0b0e11] rounded-xl border border-[#2a2e39] overflow-hidden select-none">
+        <div class="absolute top-2 left-2 z-10 flex flex-col gap-1 pointer-events-none">
+          <div id="tvOhlcReadout" class="mono text-[11px] font-bold text-emerald-400 bg-[#0b0e11]/75 px-2 py-0.5 rounded"></div>
+          <div class="flex items-center gap-1 pointer-events-auto">
+            <button onclick="zoomChart(-10)" title="تكبير" class="w-7 h-7 rounded-lg bg-[#131722]/90 hover:bg-[#1e222d] border border-[#2a2e39] text-white font-bold text-sm flex items-center justify-center">+</button>
+            <button onclick="zoomChart(10)" title="تصغير" class="w-7 h-7 rounded-lg bg-[#131722]/90 hover:bg-[#1e222d] border border-[#2a2e39] text-white font-bold text-sm flex items-center justify-center">−</button>
+            <button id="liveSnapBtn" onclick="resetChartViewport()" class="hidden px-2 h-7 rounded-lg bg-[#2962ff] hover:bg-blue-500 text-white text-[10px] font-bold">مباشر ⌖</button>
+          </div>
         </div>
 
-        <div id="candleInspectPill" class="hidden absolute top-2 right-2 z-10 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700 text-[10px] mono text-slate-200 pointer-events-none"></div>
-        <div class="absolute bottom-1 left-2 z-10 text-[9px] text-slate-500 pointer-events-none">اسحب الشارت يميناً/يساراً للتحريك • اضغط على أي صفقة لعرض السبب</div>
+        <!-- Top-Right Floating MTF Trend & RSI Table -->
+        <div id="tvMtfOverlay" class="absolute top-2 right-[74px] z-10 rounded-lg bg-[#131722]/88 border border-[#2a2e39] px-2 py-1.5 text-[9.5px] mono pointer-events-none backdrop-blur-sm">
+          <div class="grid grid-cols-3 gap-x-2.5 text-slate-400 border-b border-[#2a2e39] pb-0.5 mb-0.5 font-bold">
+            <span>TIME</span><span>TREND</span><span>RSI</span>
+          </div>
+          <div id="tvMtfRows" class="space-y-0.5"></div>
+          <div id="tvMtfAlign" class="border-t border-[#2a2e39] pt-0.5 mt-0.5 flex items-center justify-between font-bold"></div>
+        </div>
 
-        <canvas id="candleChart" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+        <!-- Inspected Candle OHLC Pill -->
+        <div id="candleInspectPill" class="hidden absolute top-14 left-2 z-10 px-2 py-0.5 rounded bg-[#131722]/95 border border-[#363a45] text-[10px] mono text-slate-200 pointer-events-none"></div>
+
+        <!-- Bottom-Right SUMMARY Confluence Card -->
+        <div id="tvSummaryOverlay" class="absolute bottom-8 right-[74px] z-10 rounded-lg bg-[#131722]/90 border border-[#2a2e39] px-2.5 py-1.5 text-center mono pointer-events-none">
+          <div class="text-[8.5px] text-slate-400 tracking-wider border-b border-[#2a2e39] pb-0.5 mb-0.5">📊 SUMMARY</div>
+          <div id="tvSummarySignal" class="text-[11px] font-extrabold text-emerald-400">▲ BUY</div>
+          <div id="tvSummaryScore" class="text-[9.5px] text-slate-300">5/8</div>
+          <div id="tvSummaryPct" class="text-[9.5px] font-bold text-rose-400">%63</div>
+        </div>
+
+        <!-- Bottom L/S Sentiment Bar -->
+        <div id="tvSentimentBar" class="hidden sm:flex absolute bottom-7 left-1/2 -translate-x-1/2 z-10 items-center gap-1.5 bg-[#131722]/85 border border-[#2a2e39] rounded-full px-2.5 py-0.5 text-[9px] mono pointer-events-none">
+          <span id="tvLongPct" class="text-emerald-400 font-bold">L 58%</span>
+          <div class="w-16 h-1.5 rounded-full bg-rose-500/70 overflow-hidden">
+            <div id="tvLongFill" class="h-full bg-emerald-400" style="width: 58%"></div>
+          </div>
+          <span id="tvShortPct" class="text-rose-400 font-bold">S 42%</span>
+        </div>
+
+        <canvas id="candleChart" style="touch-action: pan-y;" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
       </div>
 
       <!-- Tapped Trade Reason Popup Card -->
@@ -271,10 +326,23 @@
         </div>
 
         <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-2.5">
-          <div class="text-xs font-bold text-sky-300">+ إضافة استراتيجية / مؤشر جديد</div>
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="text-xs font-bold text-sky-300">+ إضافة استراتيجية / مؤشر جديد</div>
+            <span class="text-[10px] text-slate-400">إضافة سريعة لمؤشرات TradingView:</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-[11px]">
+            <button type="button" onclick="quickAddTvStrategy('smc_ob_bos', 'SMC (Demand/Supply + BOS)')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 font-bold">+ SMC (OB/BOS/EQ)</button>
+            <button type="button" onclick="quickAddTvStrategy('volume_profile', 'Volume Profile (POC/VAH/VAL)')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold">+ Volume Profile</button>
+            <button type="button" onclick="quickAddTvStrategy('mtf_align', 'توافق الفريمات MTF + RSI')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold">+ MTF Align</button>
+            <button type="button" onclick="quickAddTvStrategy('tv_confluence', 'ملخص تريدنج فيو الشامل')" class="px-2.5 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/30 border border-violet-500/40 text-violet-300 font-bold">+ TV Summary</button>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <input id="newStratName" type="text" placeholder="اسم الاستراتيجية (مثال: مضاربة سريعة)" class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
+            <input id="newStratName" type="text" placeholder="اسم الاستراتيجية (مثال: SMC ذهب)" class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
             <select id="newStratType" class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-white text-xs">
+              <option value="smc_ob_bos">SMC (Order Block + BOS + EQ)</option>
+              <option value="volume_profile">Volume Profile (POC / VAH / VAL)</option>
+              <option value="mtf_align">توافق الفريمات MTF (1m/5m/15m/1h) + RSI</option>
+              <option value="tv_confluence">ملخص تريدنج فيو الشامل (SMC + VP + MTF)</option>
               <option value="ema_cross">مؤشر EMA (تقاطع متوسطين أسي)</option>
               <option value="sma_cross">مؤشر SMA (تقاطع متوسطين بسيط)</option>
               <option value="rsi_reversal">مؤشر RSI (ارتداد التشبع)</option>
@@ -392,7 +460,17 @@
 
     let visibleCount = 45;
     let panOffset = 0;
+    let chartRafPending = false;
+    let inertiaRafId = null;
     let inspectedCandleIdx = null;
+    function scheduleChartDraw() {
+      if (chartRafPending) return;
+      chartRafPending = true;
+      requestAnimationFrame(() => {
+        chartRafPending = false;
+        drawCandlestickChart();
+      });
+    }
     let chartTradeHitboxes = [];
     let lastVisibleCandles = [];
     let lastPlotMetrics = null;
@@ -479,18 +557,239 @@
       drawCandlestickChart();
     }
 
+    let tvLayers = { smc: true, vp: true, mtf: true, ema: true };
+    let isChartInteracting = false;
+    let cachedCanvasW = 0, cachedCanvasH = 0, cachedCanvasDpr = 0;
+    let cachedEmaKey = "", cachedEma9 = [], cachedEma21 = [];
+    let lastOverlayKey = "";
+    let alertsEnabled = true;
+    let audioCtx = null;
+    let knownOpenIds = null;
+    let knownClosedIds = null;
+
+    function toggleTvLayer(layer) {
+      tvLayers[layer] = !tvLayers[layer];
+      const map = {
+        smc: ["togSmcBtn", "border-sky-500/50 bg-sky-500/20 text-sky-300"],
+        vp: ["togVpBtn", "border-amber-500/50 bg-amber-500/20 text-amber-300"],
+        mtf: ["togMtfBtn", "border-emerald-500/50 bg-emerald-500/20 text-emerald-300"],
+        ema: ["togEmaBtn", "border-violet-500/50 bg-violet-500/20 text-violet-300"],
+      };
+      const [btnId, activeCls] = map[layer];
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        btn.className = "px-2.5 py-1 rounded-lg font-bold border " + (tvLayers[layer] ? activeCls : "border-slate-700 bg-slate-900 text-slate-500");
+      }
+      if (layer === "mtf") {
+        const mtfEl = document.getElementById("tvMtfOverlay");
+        if (mtfEl) mtfEl.classList.toggle("hidden", !tvLayers.mtf);
+      }
+      drawCandlestickChart();
+    }
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      } catch (_) {}
+    }
+
+    function playTradeChime(kind) {
+      if (!alertsEnabled) return;
+      try {
+        unlockAudio();
+        if (!audioCtx) return;
+        const notes = kind === "BUY" ? [523.25, 659.25, 783.99] : (kind === "SELL" ? [783.99, 659.25, 523.25] : [659.25, 880]);
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          const t0 = audioCtx.currentTime + idx * 0.09;
+          gain.gain.setValueAtTime(0.001, t0);
+          gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.24);
+        });
+      } catch (_) {}
+    }
+
+    function toggleTradeAlerts() {
+      alertsEnabled = !alertsEnabled;
+      unlockAudio();
+      if (alertsEnabled && typeof Notification !== "undefined" && Notification.permission === "default") {
+        try { Notification.requestPermission(); } catch (_) {}
+      }
+      const btn = document.getElementById("alertToggleBtn");
+      const icon = document.getElementById("alertBellIcon");
+      const txt = document.getElementById("alertBellText");
+      if (alertsEnabled) {
+        if (btn) btn.className = "px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/40";
+        if (icon) icon.textContent = "🔔";
+        if (txt) txt.textContent = "التنبيهات: مفعلة";
+        playTradeChime("BUY");
+        showTradeToast("🔔 تم تفعيل تنبيهات الصفقات", "سيصلك تنبيه صوتي وفوري عند فتح أو إغلاق أي صفقة.", "BUY");
+      } else {
+        if (btn) btn.className = "px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 bg-slate-800 text-slate-400 border border-slate-700";
+        if (icon) icon.textContent = "🔕";
+        if (txt) txt.textContent = "التنبيهات: صامتة";
+      }
+    }
+
+    let toastTimer = null;
+    function showTradeToast(title, body, side) {
+      const el = document.getElementById("tradeAlertToast");
+      const tEl = document.getElementById("toastAlertTitle");
+      const bEl = document.getElementById("toastAlertBody");
+      if (!el || !tEl || !bEl) return;
+      el.className = "fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl bg-[#131722]/95 backdrop-blur-md shadow-2xl p-3.5 text-xs transition-all border " + (side === "BUY" ? "border-emerald-500/70" : (side === "SELL" ? "border-rose-500/70" : "border-amber-500/70"));
+      tEl.textContent = title;
+      bEl.textContent = body;
+      el.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 6500);
+    }
+
+    function checkTradeAlerts(nextState) {
+      if (!nextState) return;
+      const openList = nextState.open_positions || [];
+      const closedList = nextState.closed_positions || [];
+      if (knownOpenIds === null) {
+        knownOpenIds = new Set(openList.map(t => t.id));
+        knownClosedIds = new Set(closedList.map(t => t.id));
+        return;
+      }
+      if (!alertsEnabled) {
+        knownOpenIds = new Set(openList.map(t => t.id));
+        knownClosedIds = new Set(closedList.map(t => t.id));
+        return;
+      }
+      for (const tr of openList) {
+        if (!knownOpenIds.has(tr.id)) {
+          const isBuy = tr.side === "BUY";
+          const title = `${isBuy ? "🟢 فتح صفقة شراء" : "🔴 فتح صفقة بيع"} ${tr.symbol} @ ${tr.entry}`;
+          const body = `اللوت: ${tr.lots} | SL: ${tr.sl} | TP: ${tr.tp}\n${tr.entry_reason || ""}`;
+          playTradeChime(tr.side);
+          showTradeToast(title, body, tr.side);
+          if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+            try { new Notification(title, { body: tr.entry_reason || `SL ${tr.sl} / TP ${tr.tp}` }); } catch (_) {}
+          }
+        }
+      }
+      for (const tr of closedList) {
+        if (!knownClosedIds.has(tr.id)) {
+          const pnl = Number(tr.pnl || 0);
+          const sign = pnl >= 0 ? "+" : "";
+          const title = `🏁 إغلاق صفقة #${tr.id} ${tr.symbol} (${sign}$${pnl.toFixed(2)})`;
+          const body = tr.close_reason || `تم الإغلاق عند ${tr.exit}`;
+          playTradeChime("CLOSE");
+          showTradeToast(title, body, pnl >= 0 ? "BUY" : "SELL");
+        }
+      }
+      knownOpenIds = new Set(openList.map(t => t.id));
+      knownClosedIds = new Set(closedList.map(t => t.id));
+    }
+
+    async function quickAddTvStrategy(type, name) {
+      const res = await fetch("/api/strategy/add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          type,
+          fast_ema: 9,
+          slow_ema: 21,
+          rsi_period: 14,
+          rsi_buy: 65,
+          rsi_sell: 35,
+        })
+      });
+      const out = await res.json();
+      if (out.error) { alert(out.error); return; }
+      showTradeToast("✅ تم تفعيل المؤشر على البوت", `${name} أصبح الآن الاستراتيجية النشطة للبوت.`, "BUY");
+      fetchState();
+    }
+
+    function updateChartOverlays(allCandles, decimals) {
+      const smc = (state.smc && state.smc[activePair]) || {};
+      const mtf = (state.mtf && state.mtf[activePair]) || {};
+      const lastC = allCandles[allCandles.length - 1];
+      const ovKey = `${activePair}:${activeTimeframe}:${state.ticks}:${lastC.c}:${allCandles.length}`;
+      if (ovKey === lastOverlayKey) return;
+      lastOverlayKey = ovKey;
+
+      const tvReadout = document.getElementById("tvOhlcReadout");
+      if (tvReadout) {
+        const refOpen = (state.open_prices && state.open_prices[activePair]) || allCandles[0].o;
+        const diff = lastC.c - refOpen;
+        const pct = refOpen ? (diff / refOpen) * 100 : 0;
+        const sign = diff >= 0 ? "+" : "";
+        tvReadout.textContent = `${sign}${diff.toFixed(decimals)} (${sign}${pct.toFixed(2)}%)  ${lastC.c.toFixed(decimals)}`;
+        tvReadout.className = "mono text-[11px] font-bold bg-[#0b0e11]/80 px-2 py-0.5 rounded " + (diff >= 0 ? "text-[#089981]" : "text-[#f23645]");
+      }
+
+      const mtfRowsEl = document.getElementById("tvMtfRows");
+      const mtfAlignEl = document.getElementById("tvMtfAlign");
+      if (mtfRowsEl && Array.isArray(mtf.rows)) {
+        mtfRowsEl.innerHTML = mtf.rows.map(r => {
+          const isBull = r.trend === "BULLISH";
+          return `<div class="grid grid-cols-3 gap-x-2.5 items-center">
+            <span class="text-slate-300">${r.tf}</span>
+            <span class="${isBull ? "text-[#089981]" : "text-[#f23645]"} font-bold">${r.trend}</span>
+            <span class="${r.rsi >= 60 ? "text-[#f23645]" : (r.rsi <= 40 ? "text-[#089981]" : "text-slate-300")}">${r.rsi}</span>
+          </div>`;
+        }).join("");
+      }
+      if (mtfAlignEl && mtf.align_count) {
+        const isBuyA = mtf.align_dir === "BUY";
+        const isSellA = mtf.align_dir === "SELL";
+        mtfAlignEl.innerHTML = `<span class="text-slate-400">ALIGN</span><span class="${isBuyA ? "text-[#089981]" : (isSellA ? "text-[#f23645]" : "text-amber-300")}">${isBuyA ? "▲" : (isSellA ? "▼" : "•")} ${mtf.align_count}</span>`;
+      }
+
+      if (smc.summary) {
+        const sSig = document.getElementById("tvSummarySignal");
+        const sSco = document.getElementById("tvSummaryScore");
+        const sPct = document.getElementById("tvSummaryPct");
+        const lPct = document.getElementById("tvLongPct");
+        const sLPct = document.getElementById("tvShortPct");
+        const lFill = document.getElementById("tvLongFill");
+        if (sSig) {
+          const sig = smc.summary.signal;
+          sSig.textContent = sig === "BUY" ? "▲ BUY" : (sig === "SELL" ? "▼ SELL" : "● NEUTRAL");
+          sSig.className = "text-[11px] font-extrabold " + (sig === "BUY" ? "text-[#089981]" : (sig === "SELL" ? "text-[#f23645]" : "text-amber-300"));
+        }
+        if (sSco) sSco.textContent = `${smc.summary.score}/${smc.summary.total}`;
+        if (sPct) sPct.textContent = `%${smc.summary.pct}`;
+        if (lPct) lPct.textContent = `L ${smc.summary.long_pct}%`;
+        if (sLPct) sLPct.textContent = `S ${smc.summary.short_pct}%`;
+        if (lFill) lFill.style.width = `${smc.summary.long_pct}%`;
+      }
+    }
+
     function drawCandlestickChart() {
       const canvas = document.getElementById("candleChart");
       if (!canvas || !state) return;
       const rect = canvas.parentElement.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+      const W = Math.max(300, rect.width);
+      const H = Math.max(240, rect.height);
+      const targetW = Math.floor(W * dpr);
+      const targetH = Math.floor(H * dpr);
+      if (cachedCanvasW !== targetW || cachedCanvasH !== targetH || cachedCanvasDpr !== dpr) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        cachedCanvasW = targetW;
+        cachedCanvasH = targetH;
+        cachedCanvasDpr = dpr;
+      }
       const ctx = canvas.getContext("2d");
-      ctx.scale(dpr, dpr);
-
-      const W = rect.width;
-      const H = rect.height;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
 
       const allCandles = state.candles[activePair] || [];
@@ -498,7 +797,9 @@
 
       const maxPan = Math.max(0, allCandles.length - Math.min(visibleCount, allCandles.length));
       panOffset = Math.max(0, Math.min(panOffset, maxPan));
-      const endIdx = Math.max(1, allCandles.length - panOffset);
+      const intPan = Math.floor(panOffset);
+      const fracPan = panOffset - intPan;
+      const endIdx = Math.max(1, allCandles.length - intPan);
       const startIdx = Math.max(0, endIdx - visibleCount);
       const candles = allCandles.slice(startIdx, endIdx);
       lastVisibleCandles = candles;
@@ -511,9 +812,16 @@
 
       const cfg = state.assets_config[activePair];
       const decimals = cfg.decimals;
-      const allCloses = allCandles.map(c => c.c);
-      const allEma9 = computeEMA(allCloses, 9);
-      const allEma21 = computeEMA(allCloses, 21);
+      updateChartOverlays(allCandles, decimals);
+      const emaKey = `${activePair}:${activeTimeframe}:${allCandles.length}:${allCandles[allCandles.length - 1].c}`;
+      if (emaKey !== cachedEmaKey) {
+        const allCloses = allCandles.map(c => c.c);
+        cachedEma9 = computeEMA(allCloses, 9);
+        cachedEma21 = computeEMA(allCloses, 21);
+        cachedEmaKey = emaKey;
+      }
+      const allEma9 = cachedEma9;
+      const allEma21 = cachedEma21;
       const ema9 = allEma9.slice(startIdx, endIdx);
       const ema21 = allEma21.slice(startIdx, endIdx);
       const lvls = (state.levels && state.levels[activePair]) || {};
@@ -535,49 +843,172 @@
 
       const yOf = (price) => padTop + ((maxP - price) / (maxP - minP)) * plotH;
       const stepX = plotW / candles.length;
-      const xOf = (idx) => padLeft + (idx + 0.5) * stepX;
+      const xOf = (idx) => padLeft + (idx + 0.5 + fracPan) * stepX;
       lastPlotMetrics = { padTop, padBottom, padLeft, padRight, plotW, plotH, stepX, minP, maxP, W, H };
 
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      const smc = (state.smc && state.smc[activePair]) || {};
+
+      // TradingView Grid & Price Axis
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
       ctx.lineWidth = 1;
       ctx.font = "10px 'JetBrains Mono', monospace";
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = "#787b86";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      for (let g = 0; g <= 4; g++) {
-        const y = padTop + (plotH * g) / 4;
-        const pVal = maxP - ((maxP - minP) * g) / 4;
+      for (let g = 0; g <= 5; g++) {
+        const y = padTop + (plotH * g) / 5;
+        const pVal = maxP - ((maxP - minP) * g) / 5;
         ctx.beginPath();
         ctx.moveTo(padLeft, y);
         ctx.lineTo(W - padRight, y);
         ctx.stroke();
         ctx.fillText(pVal.toFixed(decimals), W - padRight + 6, y);
       }
+      const vStep = Math.max(1, Math.floor(candles.length / 5));
+      for (let i = 0; i < candles.length; i += vStep) {
+        const vx = xOf(i);
+        ctx.beginPath();
+        ctx.moveTo(vx, padTop);
+        ctx.lineTo(vx, H - padBottom);
+        ctx.stroke();
+      }
 
-      const drawLevelLine = (val, color, tag) => {
-        if (!val || val < minP || val > maxP) return;
-        const y = yOf(val);
+      // 1) SMC: Premium / Discount / EQ Box + Demand / Supply Order Blocks + BOS
+      if (tvLayers.smc && smc.eq) {
+        const yPrem = Math.max(padTop, Math.min(H - padBottom, yOf(smc.premium_high)));
+        const yEq = Math.max(padTop, Math.min(H - padBottom, yOf(smc.eq)));
+        const yDisc = Math.max(padTop, Math.min(H - padBottom, yOf(smc.discount_low)));
+        const boxLeft = padLeft + plotW * 0.48;
+        const boxW = (W - padRight) - boxLeft;
+
+        if (yEq > yPrem) {
+          ctx.fillStyle = "rgba(242, 54, 69, 0.06)";
+          ctx.fillRect(boxLeft, yPrem, boxW, yEq - yPrem);
+          ctx.fillStyle = "rgba(242, 54, 69, 0.65)";
+          ctx.font = "bold 9px 'JetBrains Mono', monospace";
+          ctx.fillText("PREMIUM", boxLeft + 6, yPrem + 10);
+        }
+        if (yDisc > yEq) {
+          ctx.fillStyle = "rgba(8, 153, 129, 0.06)";
+          ctx.fillRect(boxLeft, yEq, boxW, yDisc - yEq);
+          ctx.fillStyle = "rgba(8, 153, 129, 0.65)";
+          ctx.font = "bold 9px 'JetBrains Mono', monospace";
+          ctx.fillText("DISCOUNT", boxLeft + 6, yDisc - 8);
+        }
         ctx.save();
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(209, 212, 220, 0.5)";
         ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(W - padRight, y);
+        ctx.moveTo(boxLeft, yEq);
+        ctx.lineTo(W - padRight, yEq);
         ctx.stroke();
-        ctx.fillStyle = color;
-        ctx.font = "bold 9px Cairo, sans-serif";
-        ctx.fillText(tag, padLeft + 4, y - 6);
+        ctx.fillStyle = "#b2b5be";
+        ctx.font = "bold 9px 'JetBrains Mono', monospace";
+        ctx.fillText(`EQ ${Number(smc.eq).toFixed(decimals)}`, boxLeft + 6, yEq - 7);
         ctx.restore();
-      };
-      drawLevelLine(lvls.r1, "rgba(244, 63, 94, 0.55)", "R1");
-      drawLevelLine(lvls.s1, "rgba(16, 185, 129, 0.55)", "S1");
 
-      const bodyW = Math.max(2.5, Math.min(12, stepX * 0.64));
+        (smc.demand_zones || []).forEach((z) => {
+          if (z.top < minP || z.bottom > maxP) return;
+          const yt = Math.max(padTop, yOf(z.top));
+          const yb = Math.min(H - padBottom, yOf(z.bottom));
+          const xStart = Math.max(padLeft, xOf(Math.max(0, candles.length - 1 - z.idx)));
+          ctx.fillStyle = "rgba(41, 98, 255, 0.28)";
+          ctx.fillRect(xStart, yt, (W - padRight) - xStart, Math.max(4, yb - yt));
+          ctx.strokeStyle = "rgba(41, 98, 255, 0.85)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(xStart, yt, (W - padRight) - xStart, Math.max(4, yb - yt));
+          ctx.fillStyle = "#90caf9";
+          ctx.font = "bold 9px 'JetBrains Mono', monospace";
+          ctx.fillText("DEMAND (+OB)", Math.min(W - padRight - 82, xStart + 6), (yt + yb) / 2);
+        });
+
+        (smc.supply_zones || []).forEach((z) => {
+          if (z.top < minP || z.bottom > maxP) return;
+          const yt = Math.max(padTop, yOf(z.top));
+          const yb = Math.min(H - padBottom, yOf(z.bottom));
+          const xStart = Math.max(padLeft, xOf(Math.max(0, candles.length - 1 - z.idx)));
+          ctx.fillStyle = "rgba(242, 54, 69, 0.24)";
+          ctx.fillRect(xStart, yt, (W - padRight) - xStart, Math.max(4, yb - yt));
+          ctx.strokeStyle = "rgba(242, 54, 69, 0.85)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(xStart, yt, (W - padRight) - xStart, Math.max(4, yb - yt));
+          ctx.fillStyle = "#fca5a5";
+          ctx.font = "bold 9px 'JetBrains Mono', monospace";
+          ctx.fillText("SUPPLY (-OB)", Math.min(W - padRight - 82, xStart + 6), (yt + yb) / 2);
+        });
+
+        (smc.bos || []).forEach((b) => {
+          if (b.price < minP || b.price > maxP) return;
+          const yb = yOf(b.price);
+          const bx = Math.max(padLeft, xOf(Math.max(0, candles.length - 1 - b.ago - 10)));
+          ctx.save();
+          ctx.strokeStyle = b.dir === "BULL" ? "#089981" : "#f23645";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(bx, yb);
+          ctx.lineTo(W - padRight, yb);
+          ctx.stroke();
+          ctx.fillStyle = b.dir === "BULL" ? "#089981" : "#f23645";
+          ctx.font = "bold 9px 'JetBrains Mono', monospace";
+          ctx.fillText("BOS", bx + 6, yb - 7);
+          ctx.restore();
+        });
+      }
+
+      // 2) Volume Profile (POC, VAH, VAL) + Right Axis Colored Badges
+      const drawRightAxisTag = (priceVal, bgColor, labelTxt) => {
+        if (!priceVal || priceVal < minP || priceVal > maxP) return;
+        const y = Math.max(padTop + 9, Math.min(H - padBottom - 9, yOf(priceVal)));
+        ctx.fillStyle = bgColor;
+        ctx.beginPath();
+        ctx.roundRect(W - padRight + 2, y - 9, padRight - 4, 18, 3);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 9.5px 'JetBrains Mono', monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(labelTxt, W - padRight / 2, y + 0.5);
+        ctx.textAlign = "left";
+      };
+
+      if (tvLayers.vp && smc.poc) {
+        if (smc.poc >= minP && smc.poc <= maxP) {
+          const yp = yOf(smc.poc);
+          ctx.strokeStyle = "#ff9800";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, yp);
+          ctx.lineTo(W - padRight, yp);
+          ctx.stroke();
+          drawRightAxisTag(smc.poc, "#ff9800", `${Number(smc.poc).toFixed(decimals)}`);
+        }
+        [smc.vah, smc.val].forEach((vpVal) => {
+          if (!vpVal || vpVal < minP || vpVal > maxP) return;
+          const yv = yOf(vpVal);
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.strokeStyle = "#2196f3";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, yv);
+          ctx.lineTo(W - padRight, yv);
+          ctx.stroke();
+          ctx.restore();
+          drawRightAxisTag(vpVal, "#2196f3", `${Number(vpVal).toFixed(decimals)}`);
+        });
+      }
+
+      // Clip plot area so smooth fractional panning never overlaps price axis
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padLeft, padTop, plotW, plotH);
+      ctx.clip();
+
+      // Candlesticks
+      const bodyW = Math.max(2.5, Math.min(12, stepX * 0.66));
       candles.forEach((c, idx) => {
         const x = xOf(idx);
         const isUp = c.c >= c.o;
-        const color = isUp ? "#10b981" : "#f43f5e";
+        const color = isUp ? "#089981" : "#f23645";
         const yH = yOf(c.h);
         const yL = yOf(c.l);
         const yO = yOf(c.o);
@@ -596,21 +1027,27 @@
         ctx.fillRect(x - bodyW / 2, top, bodyW, bh);
       });
 
-      const drawLine = (arr, color) => {
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        arr.forEach((v, idx) => {
-          const x = xOf(idx);
-          const y = yOf(v);
-          if (idx === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.stroke();
-      };
-      drawLine(ema9, "#fbbf24");
-      drawLine(ema21, "#a78bfa");
+      // EMA 9 & EMA 21 lines
+      if (tvLayers.ema) {
+        const drawLine = (arr, color) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          arr.forEach((v, idx) => {
+            const x = xOf(idx);
+            const y = yOf(v);
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        };
+        drawLine(ema9, "#fbbf24");
+        drawLine(ema21, "#a78bfa");
+      }
 
+      ctx.restore();
+
+      // Crosshair for inspected candle
       if (inspectedCandleIdx !== null && inspectedCandleIdx >= 0 && inspectedCandleIdx < candles.length) {
         const ic = candles[inspectedCandleIdx];
         const ix = xOf(inspectedCandleIdx);
@@ -634,15 +1071,43 @@
         }
       }
 
-      const liveP = allCandles[allCandles.length - 1].c;
-      const liveY = Math.max(padTop + 9, Math.min(H - padBottom - 9, yOf(liveP)));
-      ctx.fillStyle = "#e11d48";
-      ctx.fillRect(W - padRight + 2, liveY - 9, padRight - 4, 18);
+      // Live Price Dashed Line + TradingView Price & Candle Countdown Tag
+      const liveC = allCandles[allCandles.length - 1];
+      const liveP = liveC.c;
+      const liveIsUp = liveC.c >= liveC.o;
+      const liveColor = liveIsUp ? "#089981" : "#f23645";
+      const liveY = Math.max(padTop + 14, Math.min(H - padBottom - 14, yOf(liveP)));
+
+      ctx.save();
+      ctx.setLineDash([2, 3]);
+      ctx.strokeStyle = liveColor;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padLeft, liveY);
+      ctx.lineTo(W - padRight, liveY);
+      ctx.stroke();
+      ctx.restore();
+
+      const tfSecMap = { "1M": 60, "5M": 300, "15M": 900, "1H": 3600, "4H": 14400, "1D": 86400 };
+      const tfSec = tfSecMap[activeTimeframe] || 900;
+      const nowSec = Math.floor(Date.now() / 1000);
+      const remSec = Math.max(0, tfSec - (nowSec % tfSec));
+      const remMm = String(Math.floor(remSec / 60)).padStart(2, "0");
+      const remSs = String(remSec % 60).padStart(2, "0");
+
+      ctx.fillStyle = liveColor;
+      ctx.beginPath();
+      ctx.roundRect(W - padRight + 2, liveY - 14, padRight - 4, 28, 3);
+      ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 10px 'JetBrains Mono', monospace";
       ctx.textAlign = "center";
-      ctx.fillText(liveP.toFixed(decimals), W - padRight / 2, liveY + 0.5);
+      ctx.fillText(liveP.toFixed(decimals), W - padRight / 2, liveY - 5);
+      ctx.font = "9px 'JetBrains Mono', monospace";
+      ctx.fillStyle = "rgba(255,255,255,0.92)";
+      ctx.fillText(`${remMm}:${remSs}`, W - padRight / 2, liveY + 7);
 
+      // Time Labels at Bottom
       ctx.fillStyle = "#64748b";
       ctx.font = "10px 'JetBrains Mono', monospace";
       ctx.textAlign = "center";
@@ -655,6 +1120,7 @@
         ctx.fillText(txt, xOf(i), H - 14);
       }
 
+      // Tappable Trade Entry / Exit Markers on Candlesticks
       chartTradeHitboxes = [];
       const pairTrades = [
         ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
@@ -967,7 +1433,9 @@
       try {
         const res = await fetch("/api/state", { cache: "no-store" });
         if (!res.ok) return;
-        state = await res.json();
+        const nextS = await res.json();
+        checkTradeAlerts(nextS);
+        state = nextS;
         activePair = state.active_pair || activePair;
         activeTimeframe = state.active_timeframe || activeTimeframe;
         renderAll();
@@ -1205,10 +1673,12 @@
       sseSource = new EventSource("/api/stream");
       sseSource.onmessage = (event) => {
         try {
-          state = JSON.parse(event.data);
+          const nextS = JSON.parse(event.data);
+          checkTradeAlerts(nextS);
+          state = nextS;
           activePair = state.active_pair || activePair;
           activeTimeframe = state.active_timeframe || activeTimeframe;
-          renderAll();
+          if (!isChartInteracting) renderAll();
         } catch (_) {}
       };
       sseSource.onerror = () => {
@@ -1216,6 +1686,7 @@
       };
     }
 
+    // Interactive Chart Touch, Mouse & Wheel Controls
     (function setupChartInteraction() {
       const canvas = document.getElementById("candleChart");
       if (!canvas) return;
@@ -1225,20 +1696,53 @@
       let startX = 0;
       let startY = 0;
       let startPan = 0;
+      let lastMoveX = 0;
+      let lastMoveT = 0;
+      let velocityPx = 0;
       let pinchStartDist = 0;
       let pinchStartCount = 45;
       let touchLockedHoriz = false;
+
+      function stopInertia() {
+        if (inertiaRafId !== null) {
+          cancelAnimationFrame(inertiaRafId);
+          inertiaRafId = null;
+        }
+      }
+
+      function startInertia() {
+        stopInertia();
+        if (Math.abs(velocityPx) < 0.8 || !lastPlotMetrics) return;
+        const stepX = Math.max(4, lastPlotMetrics.stepX);
+        const total = (state && state.candles && state.candles[activePair]) ? state.candles[activePair].length : 60;
+        const maxP = Math.max(0, total - visibleCount);
+        function step() {
+          velocityPx *= 0.92;
+          if (Math.abs(velocityPx) < 0.35) {
+            inertiaRafId = null;
+            return;
+          }
+          panOffset = Math.max(0, Math.min(maxP, panOffset + (velocityPx * 16) / stepX));
+          drawCandlestickChart();
+          if (panOffset <= 0 || panOffset >= maxP) {
+            inertiaRafId = null;
+            return;
+          }
+          inertiaRafId = requestAnimationFrame(step);
+        }
+        inertiaRafId = requestAnimationFrame(step);
+      }
 
       function handleTapAt(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
         const x = clientX - rect.left;
         const y = clientY - rect.top;
 
-        const pad = 18;
+        const pad = 20;
         for (let i = chartTradeHitboxes.length - 1; i >= 0; i--) {
           const hb = chartTradeHitboxes[i];
           const hitBox = x >= hb.bx - pad && x <= hb.bx + hb.bw + pad && y >= hb.by - pad && y <= hb.by + hb.bh + pad;
-          const hitTri = Math.hypot(x - hb.ex, y - hb.ey) <= 24;
+          const hitTri = Math.hypot(x - hb.ex, y - hb.ey) <= 26;
           if (hitBox || hitTri) {
             highlightedTradeId = hb.trade.id;
             showChartTradePopup(hb.trade);
@@ -1255,12 +1759,14 @@
               const pill = document.getElementById("candleInspectPill");
               if (pill) pill.classList.add("hidden");
             }
-            drawCandlestickChart();
+            scheduleChartDraw();
           }
         }
       }
 
       canvas.addEventListener("touchstart", (e) => {
+        isChartInteracting = true;
+        stopInertia();
         if (e.touches.length === 2) {
           dragActive = false;
           pinchStartDist = Math.hypot(
@@ -1276,6 +1782,9 @@
           touchLockedHoriz = false;
           startX = e.touches[0].clientX;
           startY = e.touches[0].clientY;
+          lastMoveX = startX;
+          lastMoveT = performance.now();
+          velocityPx = 0;
           startPan = panOffset;
         }
       }, { passive: true });
@@ -1289,14 +1798,16 @@
           );
           const ratio = pinchStartDist / Math.max(10, dist);
           visibleCount = Math.max(14, Math.min(120, Math.round(pinchStartCount * ratio)));
-          drawCandlestickChart();
+          scheduleChartDraw();
           return;
         }
         if (!dragActive || e.touches.length !== 1) return;
-        const dx = e.touches[0].clientX - startX;
-        const dy = e.touches[0].clientY - startY;
+        const curX = e.touches[0].clientX;
+        const curY = e.touches[0].clientY;
+        const dx = curX - startX;
+        const dy = curY - startY;
         if (!touchLockedHoriz) {
-          if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+          if (Math.abs(dx) > 5 && Math.abs(dx) > Math.abs(dy)) {
             touchLockedHoriz = true;
           } else if (Math.abs(dy) > 10) {
             dragActive = false;
@@ -1306,18 +1817,29 @@
         if (touchLockedHoriz && lastPlotMetrics) {
           e.preventDefault();
           didDrag = true;
-          const candleDelta = Math.round(dx / Math.max(4, lastPlotMetrics.stepX));
+          const nowT = performance.now();
+          const dt = Math.max(4, nowT - lastMoveT);
+          velocityPx = (curX - lastMoveX) / dt;
+          lastMoveX = curX;
+          lastMoveT = nowT;
+
+          const stepX = Math.max(4, lastPlotMetrics.stepX);
           const total = (state && state.candles && state.candles[activePair]) ? state.candles[activePair].length : 60;
-          panOffset = Math.max(0, Math.min(Math.max(0, total - visibleCount), startPan + candleDelta));
+          panOffset = Math.max(0, Math.min(Math.max(0, total - visibleCount), startPan + dx / stepX));
           inspectedCandleIdx = null;
-          drawCandlestickChart();
+          scheduleChartDraw();
         }
       }, { passive: false });
 
       canvas.addEventListener("touchend", (e) => {
-        if (e.touches.length === 0 && !didDrag && e.changedTouches.length === 1) {
-          e.preventDefault();
-          handleTapAt(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        if (e.touches.length === 0) isChartInteracting = false;
+        if (e.touches.length === 0 && e.changedTouches.length === 1) {
+          if (!didDrag) {
+            e.preventDefault();
+            handleTapAt(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+          } else {
+            startInertia();
+          }
         }
         dragActive = false;
         touchLockedHoriz = false;
@@ -1325,6 +1847,8 @@
       }, { passive: false });
 
       canvas.addEventListener("mousedown", (e) => {
+        isChartInteracting = true;
+        stopInertia();
         dragActive = true;
         didDrag = false;
         startX = e.clientX;
@@ -1334,12 +1858,13 @@
         if (!dragActive || !lastPlotMetrics) return;
         const dx = e.clientX - startX;
         if (Math.abs(dx) > 4) didDrag = true;
-        const candleDelta = Math.round(dx / Math.max(4, lastPlotMetrics.stepX));
+        const stepX = Math.max(4, lastPlotMetrics.stepX);
         const total = (state && state.candles && state.candles[activePair]) ? state.candles[activePair].length : 60;
-        panOffset = Math.max(0, Math.min(Math.max(0, total - visibleCount), startPan + candleDelta));
-        drawCandlestickChart();
+        panOffset = Math.max(0, Math.min(Math.max(0, total - visibleCount), startPan + dx / stepX));
+        scheduleChartDraw();
       });
       window.addEventListener("mouseup", (e) => {
+        isChartInteracting = false;
         if (!dragActive) return;
         if (!didDrag && e.target === canvas) {
           handleTapAt(e.clientX, e.clientY);
@@ -1353,6 +1878,7 @@
     })();
 
     window.addEventListener("resize", drawCandlestickChart);
+    setInterval(() => { if (state && !isChartInteracting) scheduleChartDraw(); }, 1000);
     fetchState();
     startRealtimeStream();
   </script>
