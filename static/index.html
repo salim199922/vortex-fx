@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#070d19" />
+  <title>فورتكس برو FX — منصة التداول السحابية 24/7</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #070d19;
+      color: #e2e8f0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; direction: ltr; unicode-bidi: embed; }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(10, 17, 32, 0.96));
+      border: 1px solid rgba(56, 189, 248, 0.14);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.65);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen pb-8">
+
+  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#070d19]/90 border-b border-slate-800/80 px-3 py-2.5 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-cyan-600 flex items-center justify-center text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20">
+          FX
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold text-white tracking-tight">فورتكس برو FX</h1>
+            <span id="cloudStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="cloudStatusText">بث لحظي مباشر</span>
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400">يعمل في الخلفية حتى عند إغلاق الهاتف</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="botToggleBtn" onclick="toggleBot()" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+          <span id="botToggleText">البوت الآلي: شغال</span>
+        </button>
+        <button onclick="resetDemo()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
+          إعادة ضبط
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="border-b border-slate-800/70 bg-slate-900/40">
+    <div id="pairTicker" class="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2 sm:px-6"></div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 space-y-4">
+
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      <div class="glass-card rounded-2xl p-3 sm:p-4">
+        <div class="text-[11px] text-slate-400">رصيد الديمو الحالي</div>
+        <div id="kpiBalance" class="mono text-lg sm:text-2xl font-bold text-white mt-0.5">$10,000.00</div>
+      </div>
+      <div class="glass-card rounded-2xl p-3 sm:p-4">
+        <div class="text-[11px] text-slate-400">صافي الربح / الخسارة</div>
+        <div id="kpiPnl" class="mono text-lg sm:text-2xl font-bold text-emerald-400 mt-0.5">+$0.00</div>
+      </div>
+      <div class="glass-card rounded-2xl p-3 sm:p-4">
+        <div class="text-[11px] text-slate-400">الصفقات المفتوحة</div>
+        <div id="kpiOpenCount" class="mono text-lg sm:text-2xl font-bold text-sky-400 mt-0.5">0</div>
+      </div>
+      <div class="glass-card rounded-2xl p-3 sm:p-4">
+        <div class="text-[11px] text-slate-400">نسبة النجاح (Win Rate)</div>
+        <div id="kpiWinRate" class="mono text-lg sm:text-2xl font-bold text-amber-300 mt-0.5">0%</div>
+      </div>
+    </section>
+
+    <section class="glass-card rounded-2xl p-3 sm:p-5 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center justify-between sm:justify-start gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 id="activePairSymbol" class="mono text-xl sm:text-2xl font-extrabold text-white">XAU/USD</h2>
+              <span id="activePairName" class="text-xs px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">الذهب / الدولار</span>
+            </div>
+            <div class="flex items-center gap-3 mt-1">
+              <span id="activePairPrice" class="mono text-2xl sm:text-3xl font-extrabold text-sky-300">3774.28</span>
+              <span id="activePairChange" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300">+0.00%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+          <span class="text-[11px] text-slate-400 px-1.5">الفريم:</span>
+          <div id="timeframeButtons" class="flex flex-wrap items-center gap-1"></div>
+        </div>
+      </div>
+
+      <div class="relative w-full h-[290px] sm:h-[380px] bg-slate-950/60 rounded-xl border border-slate-800/80 p-2">
+        <canvas id="priceChart"></canvas>
+      </div>
+
+      <div id="tradeReasonBanner" class="rounded-xl bg-slate-900/90 border border-sky-500/25 p-3 text-xs sm:text-sm">
+        <div class="font-bold text-sky-300 mb-1">تفسير الصفقات على الشارت (سبب الفتح والإغلاق):</div>
+        <div id="tradeReasonContent" class="text-slate-300">
+          سيظهر هنا تلقائياً سبب فتح أي صفقة (مثل تقاطع EMA 9/21 ومؤشر RSI) وسبب إغلاقها (تحقيق الهدف TP أو وقف الخسارة SL أو التقاطع العكسي) بمجرد تنفيذها على هذا الزوج.
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+        <button onclick="openManualTrade('BUY')" class="py-2.5 rounded-xl font-bold text-sm bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white transition shadow-lg shadow-emerald-600/20">
+          شراء فوري (BUY)
+        </button>
+        <button onclick="openManualTrade('SELL')" class="py-2.5 rounded-xl font-bold text-sm bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white transition shadow-lg shadow-rose-600/20">
+          بيع فوري (SELL)
+        </button>
+        <div class="col-span-2 flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs">
+          <span class="text-slate-400">مؤشر القوة النسبية RSI(14):</span>
+          <span id="rsiReadout" class="mono font-bold text-amber-300">50.0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm sm:text-base font-bold text-white">الصفقات المفتوحة حالياً</h3>
+          <span class="text-[11px] text-slate-400">مراقبة 24/7 في الخلفية</span>
+        </div>
+        <div id="openPositionsList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+      </div>
+
+      <div class="glass-card rounded-2xl p-3 sm:p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm sm:text-base font-bold text-white">سجل الصفقات المغلقة (مع سبب الفتح والإغلاق)</h3>
+          <span class="text-[11px] text-slate-400">اضغط على أي صفقة لتوضيحها</span>
+        </div>
+        <div id="closedPositionsList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const TIMEFRAMES = ["1M", "5M", "15M", "1H", "4H", "1D"];
+    let state = null;
+    let activePair = "XAU/USD";
+    let activeTimeframe = "15M";
+    let highlightedTradeId = null;
+    let chart = null;
+
+    function computeEMA(arr, period) {
+      if (!arr || arr.length === 0) return [];
+      const k = 2 / (period + 1);
+      const out = [arr[0]];
+      for (let i = 1; i < arr.length; i++) {
+        out.push(arr[i] * k + out[i - 1] * (1 - k));
+      }
+      return out;
+    }
+
+    function computeRSI(arr, period = 14) {
+      if (!arr || arr.length < period + 1) return 50;
+      let gains = 0, losses = 0;
+      for (let i = arr.length - period; i < arr.length; i++) {
+        const diff = arr[i] - arr[i - 1];
+        if (diff >= 0) gains += diff;
+        else losses += Math.abs(diff);
+      }
+      const avgG = gains / period;
+      const avgL = losses / period;
+      if (avgL === 0) return avgG > 0 ? 100 : 50;
+      const rs = avgG / avgL;
+      return 100 - (100 / (1 + rs));
+    }
+
+    function getTimeframeSeries(rawHistory, tf) {
+      const stepMap = { "1M": 1, "5M": 1, "15M": 2, "1H": 3, "4H": 4, "1D": 5 };
+      const step = stepMap[tf] || 1;
+      const slice = rawHistory.slice(-Math.min(rawHistory.length, 45 * step));
+      const sampled = [];
+      for (let i = 0; i < slice.length; i += step) {
+        sampled.push(slice[i]);
+      }
+      if (sampled[sampled.length - 1] !== rawHistory[rawHistory.length - 1]) {
+        sampled.push(rawHistory[rawHistory.length - 1]);
+      }
+      return sampled;
+    }
+
+    function buildTimeLabels(count, tf) {
+      const minsMap = { "1M": 1, "5M": 5, "15M": 15, "1H": 60, "4H": 240, "1D": 1440 };
+      const mins = minsMap[tf] || 15;
+      const now = Date.now();
+      const labels = [];
+      for (let i = count - 1; i >= 0; i--) {
+        const d = new Date(now - i * mins * 60000);
+        if (tf === "1D") {
+          labels.push(`${d.getUTCMonth() + 1}/${d.getUTCDate()}`);
+        } else {
+          const hh = String(d.getUTCHours()).padStart(2, "0");
+          const mm = String(d.getUTCMinutes()).padStart(2, "0");
+          labels.push(`${hh}:${mm}`);
+        }
+      }
+      return labels;
+    }
+
+    const tradeMarkersPlugin = {
+      id: "tradeMarkersPlugin",
+      afterDatasetsDraw(chartInstance) {
+        if (!state) return;
+        const { ctx, chartArea, scales } = chartInstance;
+        const xScale = scales.x;
+        const yScale = scales.y;
+        const dataLen = chartInstance.data.labels.length;
+        if (!dataLen) return;
+
+        const pairTrades = [
+          ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
+          ...state.closed_positions.filter(t => t.symbol === activePair).slice(0, 8).map(t => ({ ...t, isOpen: false }))
+        ];
+
+        const currentTick = state.ticks || 1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
+        ctx.clip();
+
+        pairTrades.forEach((trade) => {
+          const ticksAgoEntry = Math.max(0, currentTick - (trade.entry_tick || currentTick));
+          const entryIdx = Math.max(1, Math.min(dataLen - 1, dataLen - 1 - ticksAgoEntry));
+          const ex = xScale.getPixelForValue(entryIdx);
+          const ey = yScale.getPixelForValue(trade.entry);
+
+          const isBuy = trade.side === "BUY";
+          const entryColor = isBuy ? "#10b981" : "#f43f5e";
+          const isHighlighted = highlightedTradeId === trade.id;
+
+          if (!trade.isOpen && trade.exit !== undefined) {
+            const ticksAgoExit = Math.max(0, currentTick - (trade.exit_tick || currentTick));
+            const exitIdx = Math.max(entryIdx, Math.min(dataLen - 1, dataLen - 1 - ticksAgoExit));
+            const xx = xScale.getPixelForValue(exitIdx);
+            const xy = yScale.getPixelForValue(trade.exit);
+
+            ctx.save();
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = trade.pnl >= 0 ? "rgba(16,185,129,0.7)" : "rgba(244,63,94,0.7)";
+            ctx.lineWidth = isHighlighted ? 2.5 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(xx, xy);
+            ctx.stroke();
+            ctx.restore();
+
+            const exitBg = trade.pnl >= 0 ? "#059669" : "#e11d48";
+            ctx.fillStyle = exitBg;
+            ctx.beginPath();
+            ctx.arc(xx, xy, isHighlighted ? 6.5 : 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            const exitTag = `#${trade.id} ${trade.close_code || "إغلاق"} (${trade.pnl >= 0 ? "+" : ""}$${trade.pnl})`;
+            ctx.font = "bold 10px Cairo, sans-serif";
+            const tw = ctx.measureText(exitTag).width + 10;
+            const bx = Math.min(chartArea.right - tw - 4, Math.max(chartArea.left + 4, xx - tw / 2));
+            const by = Math.max(chartArea.top + 4, xy - 22);
+            ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+            ctx.strokeStyle = exitBg;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw, 18, 5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#f8fafc";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(exitTag, bx + tw / 2, by + 9);
+          }
+
+          ctx.fillStyle = entryColor;
+          ctx.beginPath();
+          if (isBuy) {
+            ctx.moveTo(ex, ey - 7);
+            ctx.lineTo(ex - 6, ey + 5);
+            ctx.lineTo(ex + 6, ey + 5);
+          } else {
+            ctx.moveTo(ex, ey + 7);
+            ctx.lineTo(ex - 6, ey - 5);
+            ctx.lineTo(ex + 6, ey - 5);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = isHighlighted ? 2 : 1;
+          ctx.stroke();
+
+          const entryTag = `#${trade.id} ${isBuy ? "شراء" : "بيع"}`;
+          ctx.font = "bold 10px Cairo, sans-serif";
+          const ew = ctx.measureText(entryTag).width + 10;
+          const ebx = Math.min(chartArea.right - ew - 4, Math.max(chartArea.left + 4, ex - ew / 2));
+          const eby = isBuy ? Math.min(chartArea.bottom - 22, ey + 9) : Math.max(chartArea.top + 4, ey - 25);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+          ctx.strokeStyle = entryColor;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(ebx, eby, ew, 18, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#f8fafc";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(entryTag, ebx + ew / 2, eby + 9);
+        });
+
+        ctx.restore();
+      }
+    };
+
+    function renderAll() {
+      if (!state) return;
+      const cfg = state.assets_config[activePair];
+      const rawHist = state.history[activePair] || [cfg.price];
+      const series = getTimeframeSeries(rawHist, activeTimeframe);
+      const labels = buildTimeLabels(series.length, activeTimeframe);
+      const ema9 = computeEMA(series, 9);
+      const ema21 = computeEMA(series, 21);
+      const rsi = computeRSI(rawHist, 14);
+
+      const btn = document.getElementById("botToggleBtn");
+      const txt = document.getElementById("botToggleText");
+      if (state.bot_enabled) {
+        btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+        txt.textContent = "البوت الآلي: شغال";
+      } else {
+        btn.className = "px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700";
+        txt.textContent = "البوت الآلي: متوقف";
+      }
+
+      const bal = state.demo_balance || 10000;
+      const net = bal - (state.initial_balance || 10000);
+      document.getElementById("kpiBalance").textContent = `$${bal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const pnlEl = document.getElementById("kpiPnl");
+      pnlEl.textContent = `${net >= 0 ? "+" : "-"}$${Math.abs(net).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      pnlEl.className = `mono text-lg sm:text-2xl font-bold mt-0.5 ${net >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+      document.getElementById("kpiOpenCount").textContent = String(state.open_positions.length);
+
+      const closed = state.closed_positions || [];
+      const wins = closed.filter(t => t.pnl > 0).length;
+      const winRate = closed.length ? Math.round((wins / closed.length) * 100) : 0;
+      document.getElementById("kpiWinRate").textContent = `${winRate}%`;
+
+      const tickerEl = document.getElementById("pairTicker");
+      tickerEl.innerHTML = Object.keys(state.assets_config).map((sym) => {
+        const c = state.assets_config[sym];
+        const p = state.prices[sym];
+        const o = state.open_prices[sym] || p;
+        const pct = ((p - o) / o) * 100;
+        const activeCls = sym === activePair
+          ? "bg-sky-500/20 border-sky-400/60 text-white"
+          : "bg-slate-900/80 border-slate-800 text-slate-300 hover:border-slate-600";
+        return `
+          <button onclick="selectPair('${sym}')" class="shrink-0 px-3 py-1.5 rounded-xl border text-right transition ${activeCls}">
+            <div class="mono text-xs font-bold">${sym}</div>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span class="mono text-[11px] text-slate-200">${Number(p).toFixed(c.decimals)}</span>
+              <span class="mono text-[10px] font-bold ${pct >= 0 ? "text-emerald-400" : "text-rose-400"}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      const curPrice = state.prices[activePair];
+      const openP = state.open_prices[activePair] || curPrice;
+      const chg = ((curPrice - openP) / openP) * 100;
+      document.getElementById("activePairSymbol").textContent = activePair;
+      document.getElementById("activePairName").textContent = cfg.name;
+      document.getElementById("activePairPrice").textContent = Number(curPrice).toFixed(cfg.decimals);
+      const chgEl = document.getElementById("activePairChange");
+      chgEl.textContent = `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%`;
+      chgEl.className = `mono text-xs font-bold px-2 py-0.5 rounded-md ${chg >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`;
+      document.getElementById("rsiReadout").textContent = rsi.toFixed(1);
+
+      document.getElementById("timeframeButtons").innerHTML = TIMEFRAMES.map((tf) => {
+        const cls = tf === activeTimeframe
+          ? "bg-sky-500 text-slate-950 font-extrabold"
+          : "bg-slate-800/80 text-slate-300 hover:bg-slate-700 font-semibold";
+        return `<button onclick="selectTimeframe('${tf}')" class="mono text-xs px-2.5 py-1 rounded-lg transition ${cls}">${tf}</button>`;
+      }).join("");
+
+      const ctx = document.getElementById("priceChart").getContext("2d");
+      if (!chart) {
+        chart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: activePair,
+                data: series,
+                borderColor: "#38bdf8",
+                backgroundColor: "rgba(56, 189, 248, 0.08)",
+                borderWidth: 2.2,
+                pointRadius: 0,
+                tension: 0.25,
+                fill: true,
+              },
+              {
+                label: "EMA 9",
+                data: ema9,
+                borderColor: "#fbbf24",
+                borderWidth: 1.4,
+                pointRadius: 0,
+                tension: 0.25,
+              },
+              {
+                label: "EMA 21",
+                data: ema21,
+                borderColor: "#a78bfa",
+                borderWidth: 1.4,
+                pointRadius: 0,
+                tension: 0.25,
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { labels: { color: "#cbd5e1", font: { family: "Cairo", size: 11 } } }
+            },
+            scales: {
+              x: { ticks: { color: "#64748b", maxTicksLimit: 7, font: { family: "JetBrains Mono", size: 10 } }, grid: { color: "rgba(148,163,184,0.06)" } },
+              y: { position: "right", ticks: { color: "#94a3b8", font: { family: "JetBrains Mono", size: 10 } }, grid: { color: "rgba(148,163,184,0.08)" } }
+            }
+          },
+          plugins: [tradeMarkersPlugin]
+        });
+      } else {
+        chart.data.labels = labels;
+        chart.data.datasets[0].label = activePair;
+        chart.data.datasets[0].data = series;
+        chart.data.datasets[1].data = ema9;
+        chart.data.datasets[2].data = ema21;
+        chart.update("none");
+      }
+
+      const allPairTrades = [
+        ...state.open_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: true })),
+        ...state.closed_positions.filter(t => t.symbol === activePair).map(t => ({ ...t, isOpen: false }))
+      ];
+      const focusTrade = allPairTrades.find(t => t.id === highlightedTradeId) || allPairTrades[0];
+      const bannerEl = document.getElementById("tradeReasonContent");
+      if (focusTrade) {
+        const sideLabel = focusTrade.side === "BUY" ? "شراء (BUY)" : "بيع (SELL)";
+        const closeText = focusTrade.isOpen
+          ? `<span class="text-sky-300">لا تزال مفتوحة (الهدف: ${focusTrade.tp} | الوقف: ${focusTrade.sl})</span>`
+          : `<span class="${focusTrade.pnl >= 0 ? "text-emerald-300" : "text-rose-300"}">${focusTrade.close_reason} — النتيجة: ${focusTrade.pnl >= 0 ? "+" : ""}$${focusTrade.pnl}</span>`;
+        bannerEl.innerHTML = `
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span class="font-bold text-white">صفقة #${focusTrade.id} (${focusTrade.symbol} - ${sideLabel})</span>
+            <span><strong class="text-amber-300">سبب الفتح:</strong> ${focusTrade.entry_reason}</span>
+            <span><strong class="text-cyan-300">سبب الإغلاق:</strong> ${closeText}</span>
+          </div>
+        `;
+      } else {
+        bannerEl.textContent = "لا توجد صفقات مسجلة على هذا الزوج حالياً. سيوضح الشارت هنا تلقائياً سبب فتح وإغلاق كل صفقة فور تنفيذها.";
+      }
+
+      const openEl = document.getElementById("openPositionsList");
+      if (!state.open_positions.length) {
+        openEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لا توجد صفقات مفتوحة حالياً — البوت يراقب الفرص تلقائياً.</div>`;
+      } else {
+        openEl.innerHTML = state.open_positions.map((pos) => {
+          const c = state.assets_config[pos.symbol];
+          const p = state.prices[pos.symbol];
+          const diff = pos.side === "BUY" ? (p - pos.entry) : (pos.entry - p);
+          const uPnl = ((diff / c.pip_size) * c.pip_value_per_lot * pos.lots);
+          return `
+            <div onclick="focusTradeOnChart('${pos.symbol}', ${pos.id})" class="cursor-pointer rounded-xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 p-2.5 text-xs space-y-1.5">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                  <span class="mono font-bold text-white">#${pos.id} ${pos.symbol}</span>
+                  <span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${pos.side === "BUY" ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}">${pos.side === "BUY" ? "شراء" : "بيع"}</span>
+                  <span class="text-[10px] text-slate-400">(${pos.mode || "آلي"})</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="mono font-bold ${uPnl >= 0 ? "text-emerald-400" : "text-rose-400"}">${uPnl >= 0 ? "+" : ""}$${uPnl.toFixed(2)}</span>
+                  <button onclick="event.stopPropagation(); closeTrade(${pos.id})" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-600 text-slate-200 text-[10px] font-bold">إغلاق</button>
+                </div>
+              </div>
+              <div class="text-[11px] text-amber-200/90"><strong>سبب الفتح:</strong> ${pos.entry_reason}</div>
+              <div class="mono text-[10px] text-slate-400">Entry: ${pos.entry} | SL: ${pos.sl} | TP: ${pos.tp}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      const closedEl = document.getElementById("closedPositionsList");
+      if (!closed.length) {
+        closedEl.innerHTML = `<div class="text-xs text-slate-400 py-4 text-center">لم تُغلق أي صفقات بعد.</div>`;
+      } else {
+        closedEl.innerHTML = closed.slice(0, 20).map((pos) => `
+          <div onclick="focusTradeOnChart('${pos.symbol}', ${pos.id})" class="cursor-pointer rounded-xl bg-slate-900/80 border border-slate-800 hover:border-sky-500/40 p-2.5 text-xs space-y-1">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="mono font-bold text-white">#${pos.id} ${pos.symbol}</span>
+                <span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${pos.side === "BUY" ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}">${pos.side === "BUY" ? "شراء" : "بيع"}</span>
+              </div>
+              <span class="mono font-bold ${pos.pnl >= 0 ? "text-emerald-400" : "text-rose-400"}">${pos.pnl >= 0 ? "+" : ""}$${pos.pnl.toFixed(2)}</span>
+            </div>
+            <div class="text-[11px] text-slate-300"><strong class="text-amber-300">سبب الفتح:</strong> ${pos.entry_reason}</div>
+            <div class="text-[11px] text-slate-300"><strong class="text-cyan-300">سبب الإغلاق:</strong> ${pos.close_reason}</div>
+          </div>
+        `).join("");
+      }
+    }
+
+    async function fetchState() {
+      try {
+        const res = await fetch("/api/state", { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        state = await res.json();
+        activeTimeframe = state.active_timeframe || activeTimeframe;
+        renderAll();
+      } catch (err) {
+        console.warn("Polling error:", err);
+      }
+    }
+
+    async function selectPair(sym) {
+      activePair = sym;
+      highlightedTradeId = null;
+      renderAll();
+    }
+
+    async function selectTimeframe(tf) {
+      activeTimeframe = tf;
+      await fetch("/api/timeframe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timeframe: tf })
+      });
+      renderAll();
+    }
+
+    async function toggleBot() {
+      await fetch("/api/toggle_bot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({})
+      });
+      fetchState();
+    }
+
+    async function openManualTrade(side) {
+      await fetch("/api/trade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: activePair, side, timeframe: activeTimeframe })
+      });
+      fetchState();
+    }
+
+    async function closeTrade(id) {
+      await fetch("/api/close_trade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+      });
+      fetchState();
+    }
+
+    async function resetDemo() {
+      await fetch("/api/reset", { method: "POST" });
+      highlightedTradeId = null;
+      fetchState();
+    }
+
+    function focusTradeOnChart(sym, id) {
+      activePair = sym;
+      highlightedTradeId = id;
+      renderAll();
+      document.getElementById("priceChart").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    let sseSource = null;
+    let fallbackTimer = null;
+
+    function startRealtimeStream() {
+      if (sseSource) {
+        try { sseSource.close(); } catch (_) {}
+      }
+      if (typeof EventSource === "undefined") {
+        fetchState();
+        fallbackTimer = setInterval(fetchState, 1000);
+        return;
+      }
+      sseSource = new EventSource("/api/stream");
+      sseSource.onmessage = (event) => {
+        try {
+          state = JSON.parse(event.data);
+          activeTimeframe = state.active_timeframe || activeTimeframe;
+          const badgeTxt = document.getElementById("cloudStatusText");
+          if (badgeTxt && state.last_update_utc) {
+            badgeTxt.textContent = `بث لحظي • ${state.last_update_utc.replace(" UTC", "")}`;
+          }
+          renderAll();
+        } catch (err) {
+          console.warn("SSE parse error:", err);
+        }
+      };
+      sseSource.onerror = () => {
+        const badgeTxt = document.getElementById("cloudStatusText");
+        if (badgeTxt) badgeTxt.textContent = "إعادة الاتصال...";
+        if (!fallbackTimer) {
+          fallbackTimer = setInterval(fetchState, 1000);
+        }
+      };
+      sseSource.onopen = () => {
+        if (fallbackTimer) {
+          clearInterval(fallbackTimer);
+          fallbackTimer = null;
+        }
+      };
+    }
+
+    fetchState();
+    startRealtimeStream();
+  </script>
+</body>
+</html>
