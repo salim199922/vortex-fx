@@ -537,8 +537,7 @@ def fetch_yahoo_candles(ticker: str, interval: str, range_str: str, decimals: in
                     "h": round(float(h), decimals),
                     "l": round(float(l), decimals),
                     "c": round(float(c), decimals),
-                }
-            )
+                }            )
         if not raw:
             return None
 
@@ -818,6 +817,9 @@ class CloudTradingEngine:
                 "sl_pips": 25.0,
                 "tp_pips": 50.0,
                 "max_daily_loss_usd": 150.0,
+                "trailing_enabled": True,
+                "trailing_start_pips": 10.0,
+                "trailing_dist_pips": 8.0,
                 "target_preset": "system",
             },
             "active_strategy_id": "trend_ema_rsi",
@@ -896,6 +898,12 @@ class CloudTradingEngine:
             "last_update_utc": datetime.now(timezone.utc).strftime("%H:%M:%S UTC"),
         }
 
+    def _ensure_bot_config_defaults(self) -> None:
+        cfg = self.state.setdefault("bot_config", {})
+        cfg.setdefault("trailing_enabled", True)
+        cfg.setdefault("trailing_start_pips", 10.0)
+        cfg.setdefault("trailing_dist_pips", 8.0)
+
     def _load_or_init(self) -> None:
         if STATE_FILE.exists():
             try:
@@ -903,6 +911,7 @@ class CloudTradingEngine:
                 fresh = self._build_fresh_state()
                 fresh.update(loaded)
                 self.state = fresh
+                self._ensure_bot_config_defaults()
                 return
             except Exception:
                 pass
@@ -911,6 +920,7 @@ class CloudTradingEngine:
             fresh = self._build_fresh_state()
             fresh.update(gist_loaded)
             self.state = fresh
+            self._ensure_bot_config_defaults()
             self.gist_status = "تمت الاستعادة من السحابة تلقائياً"
             self._save(force_gist=False)
             return
@@ -1030,7 +1040,12 @@ class CloudTradingEngine:
                 strategies[0] if strategies else {"id": "ema_cross", "name": "تقاطع EMA 9/21", "type": "ema_cross"},
             )
 
-            # Check open positions SL / TP / Reverse signal (strictly using the active strategy)
+            # Check open positions Trailing Stop / SL / TP / Reverse signal (strictly using the active strategy)
+            bot_cfg_cur = self.state.get("bot_config", {})
+            trailing_enabled = bool(bot_cfg_cur.get("trailing_enabled", True))
+            trailing_start_pips = float(bot_cfg_cur.get("trailing_start_pips", 10.0))
+            trailing_dist_pips = float(bot_cfg_cur.get("trailing_dist_pips", 8.0))
+
             still_open: List[Dict[str, Any]] = []
             for pos in self.state["open_positions"]:
                 sym = pos["symbol"]
@@ -1040,20 +1055,24 @@ class CloudTradingEngine:
                 candles_sym = self.state["candles"][sym]
                 lvls_sym = self.state.get("levels", {}).get(sym, {})
 
-                close_code: Optional[str] = None
-                close_reason: Optional[str] = None
-
-                if side == "BUY":
-                    if price <= pos["sl"]:
-                        close_code = "SL"
-                        close_reason = f"وصل السعر لوقف الخسارة ({pos['sl']})"
+                # Trailing Stop: once profit >= trailing_start_pips, ratchet SL behind price
+                if trailing_enabled:
+                    profit_pips = ((price - pos["entry"]) if side == "BUY" else (pos["entry"] - price)) / cfg["pip_size"]                            close_code = "TRAIL"
+                            close_reason = f"أُغلقت بالوقف المتحرك لتأمين الربح ({pos['sl']})"
+                        else:
+                            close_code = "SL"
+                            close_reason = f"وصل السعر لوقف الخسارة ({pos['sl']})"
                     elif price >= pos["tp"]:
                         close_code = "TP"
                         close_reason = f"تحقق هدف الربح ({pos['tp']})"
                 else:
                     if price >= pos["sl"]:
-                        close_code = "SL"
-                        close_reason = f"وصل السعر لوقف الخسارة ({pos['sl']})"
+                        if pos.get("trailing_active"):
+                            close_code = "TRAIL"
+                            close_reason = f"أُغلقت بالوقف المتحرك لتأمين الربح ({pos['sl']})"
+                        else:
+                            close_code = "SL"
+                            close_reason = f"وصل السعر لوقف الخسارة ({pos['sl']})"
                     elif price <= pos["tp"]:
                         close_code = "TP"
                         close_reason = f"تحقق هدف الربح ({pos['tp']})"
@@ -1177,6 +1196,12 @@ class CloudTradingEngine:
                 cfg["tp_pips"] = round(max(5.0, min(float(data["tp_pips"]), 1000.0)), 1)
             if "max_daily_loss_usd" in data:
                 cfg["max_daily_loss_usd"] = round(max(10.0, min(float(data["max_daily_loss_usd"]), 50000.0)), 2)
+            if "trailing_enabled" in data:
+                cfg["trailing_enabled"] = bool(data["trailing_enabled"])
+            if "trailing_start_pips" in data:
+                cfg["trailing_start_pips"] = round(max(2.0, min(float(data["trailing_start_pips"]), 300.0)), 1)
+            if "trailing_dist_pips" in data:
+                cfg["trailing_dist_pips"] = round(max(1.0, min(float(data["trailing_dist_pips"]), 250.0)), 1)
             if "target_preset" in data:
                 cfg["target_preset"] = str(data["target_preset"])
             if "bot_enabled" in data:
@@ -1479,6 +1504,17 @@ class VortexRequestHandler(SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
 
+    def do_HEAD(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path in ("/health", "/api/state"):
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            return
+        if parsed.path == "/":
+            self.path = "/index.html"
+        super().do_HEAD()
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path == "/api/stream":
@@ -1561,3 +1597,22 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+                    if profit_pips >= trailing_start_pips:
+                        trail_dist = trailing_dist_pips * cfg["pip_size"]
+                        if side == "BUY":
+                            new_sl = round(price - trail_dist, cfg["decimals"])
+                            if new_sl > pos["sl"]:
+                                pos["sl"] = new_sl
+                                pos["trailing_active"] = True
+                        else:
+                            new_sl = round(price + trail_dist, cfg["decimals"])
+                            if new_sl < pos["sl"]:
+                                pos["sl"] = new_sl
+                                pos["trailing_active"] = True
+
+                close_code: Optional[str] = None
+                close_reason: Optional[str] = None
+
+                if side == "BUY":
+                    if price <= pos["sl"]:
+                        if pos.get("trailing_active"):
