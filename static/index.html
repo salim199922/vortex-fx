@@ -1,491 +1,543 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#080b14" />
-  <title>فورتكس برو FX — منصة التداول الاحترافية</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <style>
-    body {
-      font-family: 'Cairo', sans-serif;
-      background-color: #080b14;
-      color: #e2e8f0;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .mono { font-family: 'JetBrains Mono', monospace; direction: ltr; unicode-bidi: embed; }
-    .pro-card {
-      background: linear-gradient(160deg, rgba(17, 22, 38, 0.96), rgba(11, 15, 27, 0.98));
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.75);
-    }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-  </style>
-</head>
-<body class="min-h-screen pb-10">
+                            close_code = "TRAIL"
+                            close_reason = f"أُغلقت بالوقف المتحرك لتأمين الربح ({pos['sl']})"
+                        else:
+                            close_code = "SL"
+                            close_reason = f"وصل السعر لوقف الخسارة ({pos['sl']})"
+                    elif price >= pos["tp"]:
+                        close_code = "TP"
+                        close_reason = f"تحقق هدف الربح ({pos['tp']})"
+                else:
+                    if price >= pos["sl"]:
+                        if pos.get("trailing_active"):
+                            close_code = "TRAIL"
+                            close_reason = f"أُغلقت بالوقف المتحرك لتأمين الربح ({pos['sl']})"
+                        else:
+                            close_code = "SL"
+                            close_reason = f"وصل السعر لوقف الخسارة ({pos['sl']})"
+                    elif price <= pos["tp"]:
+                        close_code = "TP"
+                        close_reason = f"تحقق هدف الربح ({pos['tp']})"
 
-  <!-- Top Header -->
-  <header class="sticky top-0 z-30 backdrop-blur-md bg-[#080b14]/92 border-b border-slate-800/80 px-3 py-2.5 sm:px-6">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-sky-500 flex items-center justify-center text-white font-extrabold text-sm shadow-lg shadow-violet-500/20">
-          FX
-        </div>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-extrabold text-white">مركز القيادة • فورتكس FX</h1>
-            <span id="marketSourceBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-              <span id="marketSourceText">بث حي</span>
-            </span>
-          </div>
-          <p id="lastUpdateText" class="text-[11px] text-slate-400">جاري الاتصال بالسوق...</p>
-        </div>
-      </div>
+                if not close_code and pos.get("mode") != "يدوي" and (tick_idx - pos["entry_tick"]) >= 8:
+                    rev_side, rev_reason = evaluate_strategy_signal(active_strat, candles_sym, lvls_sym)
+                    if (side == "BUY" and rev_side == "SELL") or (side == "SELL" and rev_side == "BUY"):
+                        close_code = "SIGNAL"
+                        close_reason = f"إشارة عكسية من نفس الاستراتيجية: {rev_reason}"
 
-      <div class="flex items-center gap-1.5 sm:gap-2">
-        <button id="alertToggleBtn" onclick="toggleTradeAlerts()" class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/40" title="تفعيل/إيقاف تنبيهات الصفقات">
-          <span id="alertBellIcon">🔔</span>
-          <span id="alertBellText" class="hidden sm:inline">التنبيهات: مفعلة</span>
-        </button>
-        <button id="headerBotBtn" onclick="toggleBot()" class="px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-slate-800 text-slate-300 border border-slate-700">
-          <span id="headerBotDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-          <span id="headerBotText">البوت: متوقف</span>
-        </button>
-        <button onclick="resetDemo()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
-          تصفير
-        </button>
-      </div>
-    </div>
-  </header>
+                if close_code:
+                    diff = (price - pos["entry"]) if side == "BUY" else (pos["entry"] - price)
+                    pips = diff / cfg["pip_size"]
+                    pnl = round(pips * cfg["pip_value_per_lot"] * pos["lots"], 2)
+                    self.state["demo_balance"] = round(self.state["demo_balance"] + pnl, 2)
+                    self.state["daily_pnl"] = round(self.state.get("daily_pnl", 0.0) + pnl, 2)
+                    closed = {
+                        **pos,
+                        "exit": price,
+                        "exit_tick": tick_idx,
+                        "pnl": pnl,
+                        "close_code": close_code,
+                        "close_reason": close_reason,
+                        "closed_at": now_iso,
+                    }
+                    self.state["closed_positions"].insert(0, closed)
+                    self.state["closed_positions"] = self.state["closed_positions"][:100]
+                else:
+                    still_open.append(pos)
 
-  <!-- Floating Trade Alert Toast -->
-  <div id="tradeAlertToast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md rounded-2xl bg-[#131722]/95 backdrop-blur-md border border-emerald-500/50 shadow-2xl p-3.5 text-xs transition-all">
-    <div class="flex items-start justify-between gap-2">
-      <div class="space-y-1">
-        <div id="toastAlertTitle" class="font-extrabold text-sm text-white"></div>
-        <div id="toastAlertBody" class="text-slate-300 leading-relaxed"></div>
-      </div>
-      <button onclick="document.getElementById('tradeAlertToast').classList.add('hidden')" class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300 font-bold">✕</button>
-    </div>
-  </div>
+            self.state["open_positions"] = still_open
 
-  <!-- Asset Ticker Strip -->
-  <div class="border-b border-slate-800/70 bg-slate-900/40">
-    <div id="pairTicker" class="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar px-3 py-2 sm:px-6"></div>
-  </div>
+            # Auto-stop bot if max daily loss reached
+            max_loss = float(self.state["bot_config"].get("max_daily_loss_usd", 150.0))
+            if self.state["bot_enabled"] and self.state["daily_pnl"] <= -abs(max_loss):
+                self.state["bot_enabled"] = False
+                self.state["bot_stop_reason"] = f"تم إيقاف البوت تلقائياً: وصلت الخسارة اليومية إلى ${abs(self.state['daily_pnl']):.2f}"
 
-  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-3.5 space-y-4">
+            # Only trade user-selected symbols when bot_enabled is True
+            if self.state["bot_enabled"]:
+                open_syms = {p["symbol"] for p in self.state["open_positions"]}
+                bot_cfg = self.state["bot_config"]
+                lots = float(bot_cfg.get("lot_size", 0.05))
+                sl_pips = float(bot_cfg.get("sl_pips", 25.0))
+                tp_pips = float(bot_cfg.get("tp_pips", 50.0))
 
-    <!-- KPI Row -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-      <div class="pro-card rounded-2xl p-3">
-        <div class="text-[11px] text-slate-400">رصيد الديمو</div>
-        <div id="kpiBalance" class="mono text-lg sm:text-xl font-bold text-white mt-0.5">$10,000.00</div>
-      </div>
-      <div class="pro-card rounded-2xl p-3">
-        <div class="text-[11px] text-slate-400">الربح / الخسارة اليومية</div>
-        <div id="kpiDailyPnl" class="mono text-lg sm:text-xl font-bold text-emerald-400 mt-0.5">+$0.00</div>
-      </div>
-      <div class="pro-card rounded-2xl p-3">
-        <div class="text-[11px] text-slate-400">الصفقات المفتوحة</div>
-        <div id="kpiOpenCount" class="mono text-lg sm:text-xl font-bold text-sky-400 mt-0.5">0</div>
-      </div>
-      <div class="pro-card rounded-2xl p-3">
-        <div class="text-[11px] text-slate-400">نسبة النجاح</div>
-        <div id="kpiWinRate" class="mono text-lg sm:text-xl font-bold text-amber-300 mt-0.5">0%</div>
-      </div>
-    </section>
+                for sym in bot_cfg.get("allowed_symbols", []):
+                    if sym not in ASSETS_CONFIG or sym in open_syms:
+                        continue
+                    cfg = ASSETS_CONFIG[sym]
+                    closes = [c["c"] for c in self.state["candles"][sym]]
+                    lvls = self.state.get("levels", {}).get(sym, {})
+                    price = closes[-1] if closes else self.state["prices"][sym]
 
-    <!-- Main Candlestick Chart Card -->
-    <section class="pro-card rounded-2xl p-3 sm:p-5 space-y-3">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div>
-          <div class="flex items-center gap-2">
-            <h2 id="activePairSymbol" class="mono text-xl sm:text-2xl font-extrabold text-white">XAU/USD</h2>
-            <span id="activePairName" class="text-xs px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">الذهب / الدولار</span>
-            <span class="text-[11px] text-emerald-400 font-bold">● السوق</span>
-          </div>
-          <div class="flex items-center gap-3 mt-1">
-            <span id="activePairPrice" class="mono text-2xl sm:text-3xl font-extrabold text-white">3,774.28</span>
-            <span id="activePairChange" class="mono text-xs font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300">+0.00%</span>
-          </div>
-        </div>
+                    side, entry_reason = evaluate_strategy_signal(active_strat, self.state["candles"][sym], lvls)
 
-        <!-- Timeframe Selector (1M to 1D) -->
-        <div class="flex flex-wrap items-center gap-1 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-          <span class="text-[11px] text-slate-400 px-1.5">الفريم:</span>
-          <div id="timeframeButtons" class="flex flex-wrap items-center gap-1"></div>
-        </div>
-      </div>
+                    if side:
+                        sl_dist = sl_pips * cfg["pip_size"]
+                        tp_dist = tp_pips * cfg["pip_size"]
+                        sl = round(price - sl_dist if side == "BUY" else price + sl_dist, cfg["decimals"])
+                        tp = round(price + tp_dist if side == "BUY" else price - tp_dist, cfg["decimals"])
+                        tid = self.state["next_trade_id"]
+                        self.state["next_trade_id"] += 1
+                        new_pos = {
+                            "id": tid,
+                            "symbol": sym,
+                            "side": side,
+                            "lots": lots,
+                            "entry": price,
+                            "sl": sl,
+                            "tp": tp,
+                            "entry_tick": tick_idx,
+                            "entry_reason": entry_reason,
+                            "strategy_id": active_strat["id"],
+                            "opened_at": now_iso,
+                            "timeframe": self.state["active_timeframe"],
+                            "mode": "آلي",
+                        }
+                        self.state["open_positions"].append(new_pos)
+                        open_syms.add(sym)
+                        self._dispatch_mt5_async("OPEN", new_pos)
 
-      <!-- Multi-Timeframe Trend Summary Bar (like screenshot) -->
-      <div id="mtfTrendBar" class="flex flex-wrap items-center gap-2 text-xs bg-slate-900/75 border border-slate-800/80 rounded-xl px-3 py-2">
-        <span class="text-slate-400 font-semibold">الاتجاه الآن:</span>
-        <span id="trend15M">15 دقيقة —</span>
-        <span class="text-slate-600">•</span>
-        <span id="trend1H">ساعة —</span>
-        <span class="text-slate-600">•</span>
-        <span id="trend4H">4 ساعات —</span>
-        <span class="text-slate-600">•</span>
-        <span id="trend1D">يومي —</span>
-      </div>
+            self._save()
+            self._notify_clients()
 
-      <!-- TradingView Chart Indicator Toggles -->
-      <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button id="togSmcBtn" onclick="toggleTvLayer('smc')" class="px-2.5 py-1 rounded-lg font-bold border border-sky-500/50 bg-sky-500/20 text-sky-300">SMC (OB / BOS / EQ)</button>
-          <button id="togVpBtn" onclick="toggleTvLayer('vp')" class="px-2.5 py-1 rounded-lg font-bold border border-amber-500/50 bg-amber-500/20 text-amber-300">Volume Profile (POC / VAH / VAL)</button>
-          <button id="togMtfBtn" onclick="toggleTvLayer('mtf')" class="px-2.5 py-1 rounded-lg font-bold border border-emerald-500/50 bg-emerald-500/20 text-emerald-300">جدول MTF</button>
-          <button id="togEmaBtn" onclick="toggleTvLayer('ema')" class="px-2.5 py-1 rounded-lg font-bold border border-violet-500/50 bg-violet-500/20 text-violet-300">EMA 9/21</button>
-        </div>
-        <span class="text-[10px] text-slate-400">نمط TradingView الاحترافي</span>
-      </div>
+    def get_snapshot(self) -> Dict[str, Any]:
+        with self.lock:
+            return {
+                **self.state,
+                "assets_config": ASSETS_CONFIG,
+                "timeframes": TIMEFRAMES,
+                "cloud_backup_active": bool(GIST_ID and GITHUB_TOKEN),
+                "cloud_backup_status": self.gist_status,
+                "version": self.version,
+            }
 
-      <!-- TradingView Candlestick Canvas (Interactive Pan, Pinch-Zoom, SMC, Volume Profile & MTF Matrix) -->
-      <div class="relative w-full h-[380px] sm:h-[460px] bg-[#0b0e11] rounded-xl border border-[#2a2e39] overflow-hidden select-none">
-        <!-- Top-Left TradingView OHLC / Change Readout & Controls -->
-        <div class="absolute top-2 left-2 z-10 flex flex-col gap-1 pointer-events-none">
-          <div id="tvOhlcReadout" class="mono text-[11px] font-bold text-emerald-400 bg-[#0b0e11]/75 px-2 py-0.5 rounded"></div>
-          <div class="flex items-center gap-1 pointer-events-auto">
-            <button onclick="zoomChart(-10)" title="تكبير" class="w-7 h-7 rounded-lg bg-[#131722]/90 hover:bg-[#1e222d] border border-[#2a2e39] text-white font-bold text-sm flex items-center justify-center">+</button>
-            <button onclick="zoomChart(10)" title="تصغير" class="w-7 h-7 rounded-lg bg-[#131722]/90 hover:bg-[#1e222d] border border-[#2a2e39] text-white font-bold text-sm flex items-center justify-center">−</button>
-            <button id="liveSnapBtn" onclick="resetChartViewport()" class="hidden px-2 h-7 rounded-lg bg-[#2962ff] hover:bg-blue-500 text-white text-[10px] font-bold">مباشر ⌖</button>
-          </div>
-        </div>
+    def wait_for_update(self, last_version: int, timeout: float = 15.0) -> Dict[str, Any]:
+        with self.update_cond:
+            if self.version == last_version:
+                self.update_cond.wait(timeout=timeout)
+            return {
+                **self.state,
+                "assets_config": ASSETS_CONFIG,
+                "timeframes": TIMEFRAMES,
+                "cloud_backup_active": bool(GIST_ID and GITHUB_TOKEN),
+                "cloud_backup_status": self.gist_status,
+                "version": self.version,
+            }
 
-        <!-- Top-Right Floating MTF Trend & RSI Table (TradingView style) -->
-        <div id="tvMtfOverlay" class="absolute top-2 right-[74px] z-10 rounded-lg bg-[#131722]/88 border border-[#2a2e39] px-2 py-1.5 text-[9.5px] mono pointer-events-none backdrop-blur-sm">
-          <div class="grid grid-cols-3 gap-x-2.5 text-slate-400 border-b border-[#2a2e39] pb-0.5 mb-0.5 font-bold">
-            <span>TIME</span><span>TREND</span><span>RSI</span>
-          </div>
-          <div id="tvMtfRows" class="space-y-0.5"></div>
-          <div id="tvMtfAlign" class="border-t border-[#2a2e39] pt-0.5 mt-0.5 flex items-center justify-between font-bold"></div>
-        </div>
+    def update_bot_config(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            cfg = self.state["bot_config"]
+            if "allowed_symbols" in data and isinstance(data["allowed_symbols"], list):
+                valid = [s for s in data["allowed_symbols"] if s in ASSETS_CONFIG]
+                cfg["allowed_symbols"] = valid
+            if "lot_size" in data:
+                cfg["lot_size"] = round(max(0.01, min(float(data["lot_size"]), 20.0)), 2)
+            if "sl_pips" in data:
+                cfg["sl_pips"] = round(max(5.0, min(float(data["sl_pips"]), 500.0)), 1)
+            if "tp_pips" in data:
+                cfg["tp_pips"] = round(max(5.0, min(float(data["tp_pips"]), 1000.0)), 1)
+            if "max_daily_loss_usd" in data:
+                cfg["max_daily_loss_usd"] = round(max(10.0, min(float(data["max_daily_loss_usd"]), 50000.0)), 2)
+            if "trailing_enabled" in data:
+                cfg["trailing_enabled"] = bool(data["trailing_enabled"])
+            if "trailing_start_pips" in data:
+                cfg["trailing_start_pips"] = round(max(2.0, min(float(data["trailing_start_pips"]), 300.0)), 1)
+            if "trailing_dist_pips" in data:
+                cfg["trailing_dist_pips"] = round(max(1.0, min(float(data["trailing_dist_pips"]), 250.0)), 1)
+            if "target_preset" in data:
+                cfg["target_preset"] = str(data["target_preset"])
+            if "bot_enabled" in data:
+                want_on = bool(data["bot_enabled"])
+                if want_on and not cfg["allowed_symbols"]:
+                    return {"error": "اختر عملة واحدة على الأقل قبل تشغيل البوت"}
+                self.state["bot_enabled"] = want_on
+                if want_on:
+                    self.state["bot_stop_reason"] = ""
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"bot_enabled": self.state["bot_enabled"], "bot_config": cfg}
 
-        <!-- Inspected Candle OHLC Pill -->
-        <div id="candleInspectPill" class="hidden absolute top-14 left-2 z-10 px-2 py-0.5 rounded bg-[#131722]/95 border border-[#363a45] text-[10px] mono text-slate-200 pointer-events-none"></div>
+    def select_pair_and_tf(self, pair: Optional[str], tf: Optional[str]) -> Dict[str, Any]:
+        with self.update_cond:
+            if pair and pair in ASSETS_CONFIG:
+                self.state["active_pair"] = pair
+            if tf and tf in TIMEFRAMES:
+                self.state["active_timeframe"] = tf
+            cur_pair = self.state["active_pair"]
+            cur_tf = self.state["active_timeframe"]
+            self._save()
+        self._refresh_symbol_market_data(cur_pair, cur_tf)
+        with self.update_cond:
+            self._save()
+            self._notify_clients()
+            return {"active_pair": cur_pair, "active_timeframe": cur_tf}
 
-        <!-- Bottom-Right SUMMARY Confluence Card (TradingView style) -->
-        <div id="tvSummaryOverlay" class="absolute bottom-8 right-[74px] z-10 rounded-lg bg-[#131722]/90 border border-[#2a2e39] px-2.5 py-1.5 text-center mono pointer-events-none">
-          <div class="text-[8.5px] text-slate-400 tracking-wider border-b border-[#2a2e39] pb-0.5 mb-0.5">📊 SUMMARY</div>
-          <div id="tvSummarySignal" class="text-[11px] font-extrabold text-emerald-400">▲ BUY</div>
-          <div id="tvSummaryScore" class="text-[9.5px] text-slate-300">5/8</div>
-          <div id="tvSummaryPct" class="text-[9.5px] font-bold text-rose-400">%63</div>
-        </div>
+    def open_manual_trade(self, sym: str, side: str, tf: str) -> Dict[str, Any]:
+        with self.update_cond:
+            if sym not in ASSETS_CONFIG or side not in ("BUY", "SELL"):
+                return {"error": "Invalid symbol or side"}
+            cfg = ASSETS_CONFIG[sym]
+            bot_cfg = self.state["bot_config"]
+            price = self.state["prices"][sym]
+            lots = float(bot_cfg.get("lot_size", 0.05))
+            sl_dist = float(bot_cfg.get("sl_pips", 25.0)) * cfg["pip_size"]
+            tp_dist = float(bot_cfg.get("tp_pips", 50.0)) * cfg["pip_size"]
+            sl = round(price - sl_dist if side == "BUY" else price + sl_dist, cfg["decimals"])
+            tp = round(price + tp_dist if side == "BUY" else price - tp_dist, cfg["decimals"])
+            closes = [c["c"] for c in self.state["candles"][sym]]
+            rsi = compute_rsi(closes, 14)
+            tid = self.state["next_trade_id"]
+            self.state["next_trade_id"] += 1
+            pos = {
+                "id": tid,
+                "symbol": sym,
+                "side": side,
+                "lots": lots,
+                "entry": price,
+                "sl": sl,
+                "tp": tp,
+                "entry_tick": self.state["ticks"],
+                "entry_reason": f"دخول يدوي على فريم {tf} (RSI {rsi:.1f})",
+                "opened_at": datetime.now(timezone.utc).strftime("%H:%M:%S"),
+                "timeframe": tf,
+                "mode": "يدوي",
+            }
+            self.state["open_positions"].append(pos)
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"trade": pos}
 
-        <!-- Bottom L/S Sentiment Bar (TradingView style) -->
-        <div id="tvSentimentBar" class="hidden sm:flex absolute bottom-7 left-1/2 -translate-x-1/2 z-10 items-center gap-1.5 bg-[#131722]/85 border border-[#2a2e39] rounded-full px-2.5 py-0.5 text-[9px] mono pointer-events-none">
-          <span id="tvLongPct" class="text-emerald-400 font-bold">L 58%</span>
-          <div class="w-16 h-1.5 rounded-full bg-rose-500/70 overflow-hidden">
-            <div id="tvLongFill" class="h-full bg-emerald-400" style="width: 58%"></div>
-          </div>
-          <span id="tvShortPct" class="text-rose-400 font-bold">S 42%</span>
-        </div>
+    def close_manual_trade(self, trade_id: int) -> Dict[str, Any]:
+        with self.update_cond:
+            for idx, pos in enumerate(self.state["open_positions"]):
+                if pos["id"] == trade_id:
+                    sym = pos["symbol"]
+                    cfg = ASSETS_CONFIG[sym]
+                    price = self.state["prices"][sym]
+                    diff = (price - pos["entry"]) if pos["side"] == "BUY" else (pos["entry"] - price)
+                    pips = diff / cfg["pip_size"]
+                    pnl = round(pips * cfg["pip_value_per_lot"] * pos["lots"], 2)
+                    self.state["demo_balance"] = round(self.state["demo_balance"] + pnl, 2)
+                    self.state["daily_pnl"] = round(self.state.get("daily_pnl", 0.0) + pnl, 2)
+                    closed = {
+                        **pos,
+                        "exit": price,
+                        "exit_tick": self.state["ticks"],
+                        "pnl": pnl,
+                        "close_code": "MANUAL",
+                        "close_reason": "إغلاق يدوي من المستخدم",
+                        "closed_at": datetime.now(timezone.utc).strftime("%H:%M:%S"),
+                    }
+                    self.state["open_positions"].pop(idx)
+                    self.state["closed_positions"].insert(0, closed)
+                    self._save(force_gist=True)
+                    self._notify_clients()
+                    return {"closed": closed}
+            return {"error": "Trade not found"}
 
-        <canvas id="candleChart" style="touch-action: pan-y;" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
-      </div>
+    def _dispatch_mt5_async(self, event_type: str, trade: Dict[str, Any]) -> None:
+        mt5 = dict(self.state.get("mt5_config") or {})
+        if not mt5.get("enabled"):
+            return
+        mode = mt5.get("mode", "demo")
+        if mode == "demo":
+            return
 
-      <!-- Tapped Trade Reason Popup Card -->
-      <div id="chartTradePopup" class="hidden rounded-xl bg-slate-900/95 border border-amber-400/50 p-3 text-xs sm:text-sm space-y-1.5 shadow-lg shadow-amber-500/10">
-        <div class="flex items-center justify-between gap-2">
-          <div id="popupTradeTitle" class="font-extrabold text-white"></div>
-          <button onclick="closeChartPopup()" class="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕ إغلاق</button>
-        </div>
-        <div id="popupTradeMeta" class="mono text-[11px] text-slate-300"></div>
-        <div id="popupTradeEntryReason" class="text-amber-200"></div>
-        <div id="popupTradeExitReason" class="text-cyan-200"></div>
-      </div>
+        def _worker() -> None:
+            try:
+                if mode == "webhook" and mt5.get("bridge_url", "").startswith("http"):
+                    payload = json.dumps({
+                        "event": event_type,
+                        "login": mt5.get("login", ""),
+                        "server": mt5.get("server", ""),
+                        "trade": trade,
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        mt5["bridge_url"],
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=5.0) as r:
+                        status_msg = f"تم إرسال {event_type} لجسر MT5 (HTTP {r.status})"
+                elif mode == "metaapi" and mt5.get("metaapi_token") and mt5.get("metaapi_account_id"):
+                    sym_mt5 = trade["symbol"].replace("/", "")
+                    action_type = "ORDER_TYPE_BUY" if trade["side"] == "BUY" else "ORDER_TYPE_SELL"
+                    url = f"https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai/users/current/accounts/{mt5['metaapi_account_id']}/trade"
+                    payload = json.dumps({
+                        "actionType": action_type,
+                        "symbol": sym_mt5,
+                        "volume": trade["lots"],
+                        "stopLoss": trade["sl"],
+                        "takeProfit": trade["tp"],
+                        "comment": f"VortexFX #{trade['id']}",
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        url,
+                        data=payload,
+                        headers={"Content-Type": "application/json", "auth-token": mt5["metaapi_token"]},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=6.0) as r:
+                        status_msg = f"تم إرسال الأمر إلى MetaApi (HTTP {r.status})"
+                else:
+                    status_msg = "إعدادات جسر MT5 غير مكتملة"
+            except Exception as exc:
+                status_msg = f"تعذر الإرسال لـ MT5: {str(exc)[:60]}"
+            with self.update_cond:
+                self.state["mt5_config"]["last_sync_status"] = status_msg
+                self._save()
+                self._notify_clients()
 
-      <!-- Trade Explanation Banner -->
-      <div class="rounded-xl bg-slate-900/90 border border-sky-500/25 p-3 text-xs sm:text-sm">
-        <div class="font-bold text-sky-300 mb-1">تفسير الصفقات على الشارت (سبب الفتح والإغلاق):</div>
-        <div id="tradeReasonContent" class="text-slate-300">
-          سيظهر هنا تلقائياً سبب فتح أي صفقة وسبب إغلاقها على هذا الزوج.
-        </div>
-      </div>
+        threading.Thread(target=_worker, daemon=True).start()
 
-      <!-- Target Presets (هدف الصفقة) -->
-      <div class="space-y-2 pt-1">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-bold text-slate-200">هدف الصفقة السريع:</span>
-          <span class="mono text-[11px] text-slate-400">اللوت الحالي: <strong id="quickLotLabel" class="text-sky-300">0.05</strong></span>
-        </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="presetButtons">
-          <button onclick="applyPreset('scalp')" data-preset="scalp" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200">هدف سريع (25 نقطة)</button>
-          <button onclick="applyPreset('usd10')" data-preset="usd10" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200">هدف $10</button>
-          <button onclick="applyPreset('usd20')" data-preset="usd20" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-slate-700 bg-slate-900 text-slate-200">هدف $20</button>
-          <button onclick="applyPreset('system')" data-preset="system" class="preset-btn py-2 px-3 rounded-xl text-xs font-bold border border-violet-500/60 bg-violet-600/25 text-violet-200">خطة النظام (1:2)</button>
-        </div>
-      </div>
+    def select_strategy(self, strat_id: str) -> Dict[str, Any]:
+        with self.update_cond:
+            strategies = self.state.get("strategies") or []
+            if not any(s["id"] == strat_id for s in strategies):
+                return {"error": "الاستراتيجية غير موجودة"}
+            self.state["active_strategy_id"] = strat_id
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"active_strategy_id": strat_id}
 
-      <!-- Manual Trade Buttons -->
-      <div class="grid grid-cols-2 gap-2.5 pt-1">
-        <button onclick="openManualTrade('BUY')" class="py-3 rounded-xl font-extrabold text-sm bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white transition shadow-lg shadow-emerald-600/20">
-          شراء فوري (BUY)
-        </button>
-        <button onclick="openManualTrade('SELL')" class="py-3 rounded-xl font-extrabold text-sm bg-rose-600 hover:bg-rose-500 active:scale-[0.98] text-white transition shadow-lg shadow-rose-600/20">
-          بيع فوري (SELL)
-        </button>
-      </div>
-    </section>
+    def add_strategy(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            name = str(data.get("name") or "").strip()
+            if not name:
+                return {"error": "اكتب اسم الاستراتيجية أولاً"}
+            stype = str(data.get("type") or "ema_cross")
+            if stype not in ("smc_ob_bos", "volume_profile", "mtf_align", "tv_confluence", "ema_cross", "sma_cross", "rsi_reversal", "bb_rsi", "macd_trend", "stochastic", "donchian", "sr_breakout", "ema_trend"):
+                stype = "ema_cross"
+            new_id = f"custom_{int(time.time() * 1000)}"
+            new_strat = {
+                "id": new_id,
+                "name": name[:50],
+                "type": stype,
+                "fast_ema": max(2, min(100, int(data.get("fast_ema", 9)))),
+                "slow_ema": max(1, min(200, int(data.get("slow_ema", 21)))),
+                "trend_ema": max(10, min(200, int(data.get("trend_ema", 50)))),
+                "rsi_period": max(3, min(50, int(data.get("rsi_period", 14)))),
+                "rsi_buy": max(5.0, min(95.0, float(data.get("rsi_buy", 68.0)))),
+                "rsi_sell": max(5.0, min(95.0, float(data.get("rsi_sell", 32.0)))),
+                "builtin": False,
+            }
+            self.state.setdefault("strategies", []).append(new_strat)
+            self.state["active_strategy_id"] = new_id
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"strategy": new_strat, "active_strategy_id": new_id}
 
-    <!-- Support & Resistance Map + Pro Bot Control Panel -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    def delete_strategy(self, strat_id: str) -> Dict[str, Any]:
+        with self.update_cond:
+            strategies = self.state.get("strategies") or []
+            target = next((s for s in strategies if s["id"] == strat_id), None)
+            if not target or target.get("builtin"):
+                return {"error": "لا يمكن حذف الاستراتيجيات الأساسية"}
+            self.state["strategies"] = [s for s in strategies if s["id"] != strat_id]
+            if self.state.get("active_strategy_id") == strat_id:
+                self.state["active_strategy_id"] = "trend_ema_rsi"
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"status": "deleted"}
 
-      <!-- Support & Resistance Card -->
-      <div class="pro-card rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-extrabold text-white">خريطة المستويات اليومية (<span id="levelsPairTitle" class="mono text-sky-300">XAU/USD</span>)</h3>
-          <span class="text-[11px] text-slate-400">مؤشر RSI(14): <strong id="rsiReadout" class="mono text-amber-300">50.0</strong></span>
-        </div>
-        <div class="grid grid-cols-2 gap-2.5 text-xs">
-          <div class="rounded-xl bg-rose-500/10 border border-rose-500/25 p-2.5 flex items-center justify-between">
-            <span class="text-rose-300 font-bold">مقاومة 2 (R2)</span>
-            <span id="lvlR2" class="mono font-bold text-white">--</span>
-          </div>
-          <div class="rounded-xl bg-rose-500/10 border border-rose-500/25 p-2.5 flex items-center justify-between">
-            <span class="text-rose-300 font-bold">مقاومة 1 (R1)</span>
-            <span id="lvlR1" class="mono font-bold text-white">--</span>
-          </div>
-          <div class="col-span-2 rounded-xl bg-slate-800/70 border border-slate-700 p-2.5 flex items-center justify-between">
-            <span class="text-sky-300 font-bold">نقطة الارتكاز (Pivot)</span>
-            <span id="lvlPivot" class="mono font-bold text-white">--</span>
-          </div>
-          <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5 flex items-center justify-between">
-            <span class="text-emerald-300 font-bold">دعم 1 (S1)</span>
-            <span id="lvlS1" class="mono font-bold text-white">--</span>
-          </div>
-          <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-2.5 flex items-center justify-between">
-            <span class="text-emerald-300 font-bold">دعم 2 (S2)</span>
-            <span id="lvlS2" class="mono font-bold text-white">--</span>
-          </div>
-        </div>
-      </div>
+    def update_mt5_config(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            mt5 = self.state.setdefault("mt5_config", {})
+            mode = str(data.get("mode") or mt5.get("mode", "demo"))
+            if mode not in ("demo", "metaapi", "webhook"):
+                mode = "demo"
+            mt5["mode"] = mode
+            mt5["login"] = str(data.get("login") or "").strip()
+            mt5["server"] = str(data.get("server") or "").strip()
+            mt5["bridge_url"] = str(data.get("bridge_url") or "").strip()
+            if "metaapi_token" in data and data["metaapi_token"] != "":
+                mt5["metaapi_token"] = str(data["metaapi_token"]).strip()
+            mt5["metaapi_account_id"] = str(data.get("metaapi_account_id") or "").strip()
+            mt5["enabled"] = (mode != "demo")
+            if mode == "demo":
+                mt5["last_sync_status"] = "يعمل على الحساب التجريبي الداخلي (Demo)"
+            elif mode == "metaapi":
+                mt5["last_sync_status"] = (
+                    f"جاهز لإرسال الصفقات إلى MetaApi (الحساب: {mt5['login'] or mt5['metaapi_account_id']})"
+                    if (mt5.get("metaapi_token") and mt5.get("metaapi_account_id"))
+                    else "أدخل MetaApi Token و Account ID للتفعيل"
+                )
+            else:
+                mt5["last_sync_status"] = (
+                    f"جاهز لإرسال الإشارات إلى جسر MT5 ({mt5['bridge_url']})"
+                    if mt5.get("bridge_url")
+                    else "أدخل رابط جسر MT5 / Webhook للتفعيل"
+                )
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"mt5_config": mt5}
 
-      <!-- Pro Bot Control Panel (Manual Activation & Per-Symbol Selection) -->
-      <div class="pro-card rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-extrabold text-white">إعدادات وتشغيل البوت الآلي (تحت تحكمك)</h3>
-          <span id="botStatusPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-300">متوقف</span>
-        </div>
+    def restore_state(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        with self.update_cond:
+            if not isinstance(data, dict):
+                return {"error": "Invalid backup"}
+            for k in PERSIST_KEYS:
+                if k in data:
+                    self.state[k] = data[k]
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"status": "restored"}
 
-        <div id="botStopBanner" class="hidden rounded-xl bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-xs text-rose-200"></div>
+    def reset_demo(self) -> Dict[str, Any]:
+        with self.update_cond:
+            self.state = self._build_fresh_state()
+            self._save(force_gist=True)
+            self._notify_clients()
+            return {"status": "reset"}
 
-        <!-- Select Allowed Symbols -->
-        <div class="space-y-1.5">
-          <div class="text-xs text-slate-300 font-bold">1) اختر العملات التي يتداول عليها البوت فقط:</div>
-          <div id="botSymbolSelector" class="flex flex-wrap gap-1.5"></div>
-        </div>
 
-        <!-- Lot Size, SL, TP, Max Daily Loss -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">حجم اللوت</label>
-            <input id="cfgLot" type="number" step="0.01" min="0.01" max="20" value="0.05" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">وقف الخسارة (Pips)</label>
-            <input id="cfgSl" type="number" step="1" min="5" max="500" value="25" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">جني الربح (Pips)</label>
-            <input id="cfgTp" type="number" step="1" min="5" max="1000" value="50" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-          </div>
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">إيقاف عند خسارة ($)</label>
-            <input id="cfgMaxLoss" type="number" step="10" min="10" max="50000" value="150" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-          </div>
-        </div>
+ENGINE = CloudTradingEngine()
 
-        <div class="grid grid-cols-2 gap-2 pt-1">
-          <button onclick="saveBotConfig()" class="py-2.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">
-            حفظ الإعدادات
-          </button>
-          <button id="mainBotControlBtn" onclick="toggleBot()" class="py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
-            تشغيل البوت الآن
-          </button>
-        </div>
-      </div>
-    </section>
 
-    <!-- Strategy Manager & MT5 Account Bridge -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+def background_loop() -> None:
+    interval = float(os.environ.get("BOT_INTERVAL_SEC", "2.0"))
+    while True:
+        time.sleep(max(0.8, interval))
+        try:
+            ENGINE.step()
+        except Exception as exc:
+            print(f"[BOT WARN] {exc}")
 
-      <!-- Strategy Manager & Custom Indicator Builder -->
-      <div class="pro-card rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-extrabold text-white">استراتيجيات ومؤشرات البوت</h3>
-          <span id="activeStrategyBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-500/20 text-violet-300 border border-violet-500/30">--</span>
-        </div>
 
-        <div class="space-y-1.5">
-          <div class="text-xs text-slate-300 font-bold">اختر الاستراتيجية التي يعمل عليها البوت الآن:</div>
-          <div id="strategyListPills" class="flex flex-wrap gap-1.5"></div>
-        </div>
+class VortexRequestHandler(SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
 
-        <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-2.5">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="text-xs font-bold text-sky-300">+ إضافة استراتيجية / مؤشر جديد</div>
-            <span class="text-[10px] text-slate-400">إضافة سريعة لمؤشرات TradingView:</span>
-          </div>
-          <div class="flex flex-wrap gap-1.5 text-[11px]">
-            <button type="button" onclick="quickAddTvStrategy('smc_ob_bos', 'SMC (Demand/Supply + BOS)')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 font-bold">+ SMC (OB/BOS/EQ)</button>
-            <button type="button" onclick="quickAddTvStrategy('volume_profile', 'Volume Profile (POC/VAH/VAL)')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold">+ Volume Profile</button>
-            <button type="button" onclick="quickAddTvStrategy('mtf_align', 'توافق الفريمات MTF + RSI')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold">+ MTF Align</button>
-            <button type="button" onclick="quickAddTvStrategy('tv_confluence', 'ملخص تريدنج فيو الشامل')" class="px-2.5 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/30 border border-violet-500/40 text-violet-300 font-bold">+ TV Summary</button>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-            <input id="newStratName" type="text" placeholder="اسم الاستراتيجية (مثال: SMC ذهب)" class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-            <select id="newStratType" class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-white text-xs">
-              <option value="smc_ob_bos">SMC (Order Block + BOS + EQ)</option>
-              <option value="volume_profile">Volume Profile (POC / VAH / VAL)</option>
-              <option value="mtf_align">توافق الفريمات MTF (1m/5m/15m/1h) + RSI</option>
-              <option value="tv_confluence">ملخص تريدنج فيو الشامل (SMC + VP + MTF)</option>
-              <option value="ema_cross">مؤشر EMA (تقاطع متوسطين أسي)</option>
-              <option value="sma_cross">مؤشر SMA (تقاطع متوسطين بسيط)</option>
-              <option value="rsi_reversal">مؤشر RSI (ارتداد التشبع)</option>
-              <option value="bb_rsi">مؤشر بولينجر باند (Bollinger + RSI)</option>
-              <option value="macd_trend">مؤشر الماكد (MACD)</option>
-              <option value="stochastic">مؤشر ستوكاستيك (Stochastic)</option>
-              <option value="donchian">اختراق القمم/القيعان (Donchian N شمعة)</option>
-              <option value="sr_breakout">كسر الدعم والمقاومة (R1/S1)</option>
-            </select>
-          </div>
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-            <div>
-              <label class="block text-slate-400 mb-0.5">EMA سريع</label>
-              <input id="newStratFast" type="number" value="9" min="2" max="100" class="mono w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-white" />
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-0.5">EMA بطيء</label>
-              <input id="newStratSlow" type="number" value="21" min="3" max="200" class="mono w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-white" />
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-0.5">فترة RSI</label>
-              <input id="newStratRsiP" type="number" value="14" min="3" max="50" class="mono w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-white" />
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-0.5">شراء RSI &le;</label>
-              <input id="newStratRsiBuy" type="number" value="65" min="5" max="95" class="mono w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-white" />
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-0.5">بيع RSI &ge;</label>
-              <input id="newStratRsiSell" type="number" value="35" min="5" max="95" class="mono w-full rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-white" />
-            </div>
-          </div>
-          <button onclick="addNewStrategy()" class="w-full py-2 rounded-xl text-xs font-bold bg-violet-600 hover:bg-violet-500 text-white transition">
-            حفظ وتفعيل الاستراتيجية فوراً
-          </button>
-        </div>
-      </div>
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
 
-      <!-- MetaTrader 5 (MT5) Account Bridge -->
-      <div class="pro-card rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-extrabold text-white">ربط حساب MetaTrader 5 (MT5)</h3>
-          <span id="mt5StatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-slate-300">Demo</span>
-        </div>
+    def _send_json(self, payload: Dict[str, Any], status: int = HTTPStatus.OK) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
-        <div id="mt5SyncStatusText" class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2 text-xs text-slate-300">
-          يعمل على الحساب التجريبي الداخلي (Demo)
-        </div>
+    def _read_json(self) -> Dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8")
+        return json.loads(raw) if raw else {}
 
-        <div class="space-y-2 text-xs">
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">وضع التنفيذ:</label>
-            <select id="mt5ModeSelect" onchange="onMt5ModeChange()" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-2 text-white text-xs">
-              <option value="demo">حساب تجريبي داخلي (Demo فقط)</option>
-              <option value="metaapi">MetaApi Cloud (ربط سحابي مباشر لحساب MT5)</option>
-              <option value="webhook">جسر MT5 Webhook / Windows EA</option>
-            </select>
-          </div>
+    def _handle_sse_stream(self) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
 
-          <div id="mt5CredentialsBox" class="hidden space-y-2">
-            <div class="grid grid-cols-2 gap-2">
-              <input id="mt5Login" type="text" placeholder="رقم حساب MT5 (Login)" class="mono rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-              <input id="mt5Server" type="text" placeholder="السيرفر (مثال: Exness-MT5Trial)" class="mono rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-            </div>
-            <div id="mt5MetaApiFields" class="hidden space-y-2">
-              <input id="mt5MetaApiAccId" type="text" placeholder="MetaApi Account ID" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-              <input id="mt5MetaApiToken" type="password" placeholder="MetaApi Auth Token" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-            </div>
-            <div id="mt5WebhookFields" class="hidden">
-              <input id="mt5BridgeUrl" type="url" placeholder="رابط جسر MT5 (https://...)" class="mono w-full rounded-xl bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-white text-xs" />
-            </div>
-          </div>
-        </div>
+        last_ver = -1
+        try:
+            while True:
+                snap = ENGINE.wait_for_update(last_ver, timeout=10.0)
+                last_ver = snap.get("version", last_ver)
+                payload = f"data: {json.dumps(snap, ensure_ascii=False)}\n\n".encode("utf-8")
+                self.wfile.write(payload)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
 
-        <p class="text-[11px] text-slate-400 leading-relaxed">
-          ملاحظة تقنية: سيرفر Render يعمل بنظام Linux، لذلك لتنفيذ الصفقات فعلياً داخل MetaTrader 5 يُربط الحساب عبر <strong>MetaApi Cloud</strong> أو جسر <strong>Windows/EA Webhook</strong>.
-        </p>
+    def do_HEAD(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path in ("/health", "/api/state"):
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            return
+        if parsed.path == "/":
+            self.path = "/index.html"
+        super().do_HEAD()
 
-        <button onclick="saveMt5Config()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">
-          حفظ إعدادات ربط MT5
-        </button>
-      </div>
-    </section>
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/stream":
+            self._handle_sse_stream()
+            return
+        if parsed.path == "/api/state":
+            self._send_json(ENGINE.get_snapshot())
+            return
+        if parsed.path == "/health":
+            self._send_json({"status": "ok", "ticks": ENGINE.state.get("ticks", 0)})
+            return
+        if parsed.path == "/":
+            self.path = "/index.html"
+        super().do_GET()
 
-    <!-- Open & Closed Positions -->
-    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div class="pro-card rounded-2xl p-3 sm:p-4 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-bold text-white">الصفقات المفتوحة</h3>
-          <span class="text-[11px] text-slate-400">اضغط على الصفقة لعرضها على الشارت</span>
-        </div>
-        <div id="openPositionsList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
-      </div>
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        data = self._read_json()
+        if parsed.path == "/api/bot_config":
+            self._send_json(ENGINE.update_bot_config(data))
+            return
+        if parsed.path == "/api/toggle_bot":
+            self._send_json(ENGINE.update_bot_config({"bot_enabled": not ENGINE.state["bot_enabled"]}))
+            return
+        if parsed.path == "/api/select":
+            self._send_json(ENGINE.select_pair_and_tf(data.get("symbol"), data.get("timeframe")))
+            return
+        if parsed.path == "/api/strategy/select":
+            self._send_json(ENGINE.select_strategy(str(data.get("id") or "")))
+            return
+        if parsed.path == "/api/strategy/add":
+            self._send_json(ENGINE.add_strategy(data))
+            return
+        if parsed.path == "/api/strategy/delete":
+            self._send_json(ENGINE.delete_strategy(str(data.get("id") or "")))
+            return
+        if parsed.path == "/api/mt5_config":
+            self._send_json(ENGINE.update_mt5_config(data))
+            return
+        if parsed.path == "/api/timeframe":
+            self._send_json(ENGINE.select_pair_and_tf(None, data.get("timeframe")))
+            return
+        if parsed.path == "/api/trade":
+            self._send_json(
+                ENGINE.open_manual_trade(
+                    str(data.get("symbol", "XAU/USD")),
+                    str(data.get("side", "BUY")),
+                    str(data.get("timeframe", "15M")),
+                )
+            )
+            return
+        if parsed.path == "/api/close_trade":
+            self._send_json(ENGINE.close_manual_trade(int(data.get("id", 0))))
+            return
+        if parsed.path == "/api/restore_state":
+            self._send_json(ENGINE.restore_state(data))
+            return
+        if parsed.path == "/api/reset":
+            self._send_json(ENGINE.reset_demo())
+            return
+        self._send_json({"error": "Not found"}, status=HTTPStatus.NOT_FOUND)
 
-      <div class="pro-card rounded-2xl p-3 sm:p-4 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm sm:text-base font-bold text-white">سجل الصفقات المغلقة</h3>
-          <span class="text-[11px] text-slate-400">مع سبب الفتح والإغلاق</span>
-        </div>
-        <div id="closedPositionsList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
-      </div>
-    </section>
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
 
-  </main>
 
-  <script>
-    const TIMEFRAMES = ["1M", "5M", "15M", "1H", "4H", "1D"];
-    let state = null;
-    let activePair = "XAU/USD";
-    let activeTimeframe = "15M";
-    let highlightedTradeId = null;
-    let selectedSymbolsDraft = null;
-    let configDirty = false;
-    let mt5Dirty = false;
+def main() -> None:
+    port = int(os.environ.get("PORT", "8000"))
+    worker = threading.Thread(target=background_loop, daemon=True)
+    worker.start()
 
-    // Interactive Chart Viewport State
-    let visibleCount = 45;
-    let panOffset = 0; // smooth float candle offset from right edge
-    let chartRafPending = false;
-    let inertiaRafId = null;
-    let inspectedCandleIdx = null;
-    function scheduleChartDraw() {
-      if (chartRafPending) return;
-      chartRafPending = true;
-      requestAnimationFrame(() => {
-        chartRafPending = false;
-        drawCandlestickChart();
-      });
-    }
-    let chartTradeHitboxes = [];
-    let lastVisibleCandles = [];
-    let lastPlotMetrics = null;
+    server = ThreadingHTTPServer(("0.0.0.0", port), VortexRequestHandler)
+    print(f"Vortex FX Pro Cloud Server running on http://0.0.0.0:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down cleanly...")
+        server.server_close()
 
-    function computeEMA(arr, period) {
-      if (!arr || !arr.length) return [];
-      const k = 2 / (period + 1);
-      const out = [arr[0]];
-      for (let i = 1; i < arr.length; i++) {
-        out.push(arr[i] * k + out[i - 1] * (1 - k));
-      }
+
+if __name__ == "__main__":
+    main()      }
       return out;
     }
 
@@ -910,6 +962,8 @@
       const smc = (state.smc && state.smc[activePair]) || {};
       const mtf = (state.mtf && state.mtf[activePair]) || {};
 
+
+
       // TradingView Grid & Price Axis
       ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
       ctx.lineWidth = 1;
@@ -987,8 +1041,7 @@
           ctx.fillText("DEMAND (+OB)", Math.min(W - padRight - 82, xStart + 6), (yt + yb) / 2);
         });
 
-        // Supply Zones (-OB)
-        (smc.supply_zones || []).forEach((z) => {
+        // Supply Zones (-OB)        (smc.supply_zones || []).forEach((z) => {
           if (z.top < minP || z.bottom > maxP) return;
           const yt = Math.max(padTop, yOf(z.top));
           const yb = Math.min(H - padBottom, yOf(z.bottom));
@@ -1387,6 +1440,9 @@
         document.getElementById("cfgSl").value = botCfg.sl_pips || 25;
         document.getElementById("cfgTp").value = botCfg.tp_pips || 50;
         document.getElementById("cfgMaxLoss").value = botCfg.max_daily_loss_usd || 150;
+        document.getElementById("cfgTrailEnabled").checked = botCfg.trailing_enabled !== false;
+        document.getElementById("cfgTrailStart").value = botCfg.trailing_start_pips || 10;
+        document.getElementById("cfgTrailDist").value = botCfg.trailing_dist_pips || 8;
       }
 
       // Bot Symbol Selector
@@ -1488,9 +1544,8 @@
                 </div>
               </div>
               <div class="text-[11px] text-amber-200/90"><strong>سبب الفتح:</strong> ${pos.entry_reason}</div>
-              <div class="mono text-[10px] text-slate-400">Entry: ${pos.entry} | SL: ${pos.sl} | TP: ${pos.tp}</div>
-            </div>
-          `;
+              <div class="mono text-[10px] text-slate-400 flex flex-wrap items-center gap-1.5"><span>Entry: ${pos.entry} | SL: ${pos.sl} | TP: ${pos.tp}</span>${pos.trailing_active ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">🛡️ متحرك</span>` : ""}</div>
+            </div>          `;
         }).join("");
       }
 
@@ -1572,6 +1627,9 @@
       const sl = parseFloat(document.getElementById("cfgSl").value || "25");
       const tp = parseFloat(document.getElementById("cfgTp").value || "50");
       const maxLoss = parseFloat(document.getElementById("cfgMaxLoss").value || "150");
+      const trailEnabled = document.getElementById("cfgTrailEnabled").checked;
+      const trailStart = parseFloat(document.getElementById("cfgTrailStart").value || "10");
+      const trailDist = parseFloat(document.getElementById("cfgTrailDist").value || "8");
       configDirty = false;
       await fetch("/api/bot_config", {
         method: "POST",
@@ -1582,6 +1640,9 @@
           sl_pips: sl,
           tp_pips: tp,
           max_daily_loss_usd: maxLoss,
+          trailing_enabled: trailEnabled,
+          trailing_start_pips: trailStart,
+          trailing_dist_pips: trailDist,
         })
       });
       fetchState();
@@ -1669,9 +1730,10 @@
       document.getElementById("candleChart").scrollIntoView({ behavior: "smooth", block: "center" });
     }
 
-    ["cfgLot", "cfgSl", "cfgTp", "cfgMaxLoss"].forEach(id => {
+    ["cfgLot", "cfgSl", "cfgTp", "cfgMaxLoss", "cfgTrailStart", "cfgTrailDist"].forEach(id => {
       document.getElementById(id).addEventListener("input", () => { configDirty = true; });
     });
+    document.getElementById("cfgTrailEnabled").addEventListener("change", () => { configDirty = true; });
 
 
     async function selectStrategy(id) {
