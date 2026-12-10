@@ -537,7 +537,8 @@ def fetch_yahoo_candles(ticker: str, interval: str, range_str: str, decimals: in
                     "h": round(float(h), decimals),
                     "l": round(float(l), decimals),
                     "c": round(float(c), decimals),
-                }            )
+                }
+            )
         if not raw:
             return None
 
@@ -1055,7 +1056,7 @@ class CloudTradingEngine:
                 candles_sym = self.state["candles"][sym]
                 lvls_sym = self.state.get("levels", {}).get(sym, {})
 
-                # Trailing Stop: once profit >= trailing_start_pips, ratchet SL behind 
+                # Trailing Stop: once profit >= trailing_start_pips, ratchet SL behind price
                 if trailing_enabled:
                     profit_pips = ((price - pos["entry"]) if side == "BUY" else (pos["entry"] - price)) / cfg["pip_size"]
                     if profit_pips >= trailing_start_pips:
@@ -1096,7 +1097,8 @@ class CloudTradingEngine:
                     elif price <= pos["tp"]:
                         close_code = "TP"
                         close_reason = f"تحقق هدف الربح ({pos['tp']})"
-              if not close_code and pos.get("mode") != "يدوي" and (tick_idx - pos["entry_tick"]) >= 8:
+
+                if not close_code and pos.get("mode") != "يدوي" and (tick_idx - pos["entry_tick"]) >= 8:
                     rev_side, rev_reason = evaluate_strategy_signal(active_strat, candles_sym, lvls_sym)
                     if (side == "BUY" and rev_side == "SELL") or (side == "SELL" and rev_side == "BUY"):
                         close_code = "SIGNAL"
@@ -1616,22 +1618,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-                    if profit_pips >= trailing_start_pips:
-                        trail_dist = trailing_dist_pips * cfg["pip_size"]
-                        if side == "BUY":
-                            new_sl = round(price - trail_dist, cfg["decimals"])
-                            if new_sl > pos["sl"]:
-                                pos["sl"] = new_sl
-                                pos["trailing_active"] = True
-                        else:
-                            new_sl = round(price + trail_dist, cfg["decimals"])
-                            if new_sl < pos["sl"]:
-                                pos["sl"] = new_sl
-                                pos["trailing_active"] = True
-
-                close_code: Optional[str] = None
-                close_reason: Optional[str] = None
-
-                if side == "BUY":
-                    if price <= pos["sl"]:
-                        if pos.get("trailing_active"):
